@@ -29,7 +29,7 @@
   let O = new Map();                  // oid -> organization
   let SP = new Map();                 // space id -> space
   const st = {
-    sec: "overview", oStatus: "all", oQ: "", rStatus: "all", rWhen: "upcoming", rQ: "", rFlags: false,
+    sec: "overview", oStatus: "all", oQ: "", rStatus: "all", rWhen: "upcoming", rQ: "", rFlags: false, rParks: false, parks: null,
     period: "calendar", countPending: false, reportKind: "snapshot", repFrom: -365, repTo: 0,
     drawer: null,
   };
@@ -174,6 +174,8 @@
     if (pr.length) attn.push(`<li><b>${plural(pr.length, "meeting request")}</b> waiting, ${redRes} with rule problems to look at. <button class="link" data-go="queue">Open the queue</button></li>`);
     const sub = S.renewals.filter((r) => r.status === "Submitted").length;
     if (sub) attn.push(`<li><b>${plural(sub, "renewal")}</b> submitted and ready to approve. <button class="link" data-go="renewals">Renewals</button></li>`);
+    const noParks = S.reservations.filter((r) => parksReady(r) && r.parks_form_off == null).length;
+    if (noParks) attn.push(`<li><b>${plural(noParks, "approved meeting")}</b> with no Parks form created yet. <button class="link" data-go="res" data-parks="1">Show them</button></li>`);
     const overdue = reg.filter((o) => o.renewal_due_off < 0).length;
     if (overdue) attn.push(`<li><b>${plural(overdue, "group")}</b> past their renewal date (the grace period is ${S.settings.grace_days} days). <button class="link" data-go="renewals">Renewals</button></li>`);
     const byStatus = ["Registered", "Under Review", "Lapsed", "Denied"].map((s) => ({ label: s, value: S.orgs.filter((o) => o.status === s).length }));
@@ -239,6 +241,7 @@
     if (st.rWhen === "upcoming") a = a.filter((r) => r.start_off >= 0); else if (st.rWhen === "past") a = a.filter((r) => r.start_off < 0);
     if (st.rQ) { const q = st.rQ.toLowerCase(); a = a.filter((r) => (nm(r.oid) + " " + r.title + " " + r.code + " " + spName(r.confirmed || r.first)).toLowerCase().includes(q)); }
     if (st.rFlags) a = a.filter((r) => resFlags(r).length);
+    if (st.rParks) a = a.filter((r) => parksReady(r) && r.parks_form_off == null);
     return a.sort((x, y) => (st.rWhen === "past" ? y.start_off - x.start_off : x.start_off - y.start_off));
   }
   function secRes() {
@@ -247,6 +250,7 @@
       <label>Status<select id="f-rs">${opt(st.rStatus, [["all", "All statuses"], ["Under Review", "Under Review"], ["Registered", "Approved"], ["Denied", "Denied"], ["Cancelled", "Cancelled"]])}</select></label>
       <label>When<select id="f-rw">${opt(st.rWhen, [["upcoming", "Upcoming"], ["past", "Past"], ["all", "All dates"]])}</select></label>
       <label class="chk"><input type="checkbox" id="f-rf" ${st.rFlags ? "checked" : ""}> Only requests with rule problems</label>
+      <label class="chk"><input type="checkbox" id="f-rp" ${st.rParks ? "checked" : ""}> Approved, no Parks form yet</label>
       <button class="btn small" id="r-parks" type="button">Download Parks export (CSV)</button></div>
       <div class="filters"><b class="flt-t">Allotment rule <span class="muted">(how it is counted is still to be decided)</span></b>
         <label>Count meetings per<select id="f-ap">${opt(st.period, [["calendar", "Calendar year"], ["fiscal", "Fiscal year (Jul–Jun)"], ["rolling", "Rolling 12 months"]])}</select></label>
@@ -351,6 +355,64 @@
   const SEC_FN = { overview: secOverview, queue: secQueue, orgs: secOrgs, res: secRes, renewals: secRenewals, reports: secReports };
   const LIST_FN = { orgs: orgsList, res: resList, renewals: renewalsList, reports: reportHtml };
 
+  // ------------------------------------------------------------------ Parks facility rental form, prefilled from what we know
+  const parksReady = (r) => r.status === "Registered" && r.start_off >= 0 && !!r.confirmed;
+  const SRC = { record: ["Prefilled", "green", "From the group/request record"], standard: ["Standard answer", "blue", ""], staff: ["Staff to complete", "amber", ""] };
+  function parksForm(r) {
+    const o = O.get(r.oid), e = r.hour + r.minute / 60 + r.hours, parts = o.primary.name.split(" ");
+    const addr = (o.mailing_address || "").split(",").map((x) => x.trim()), hasAddr = addr.length >= 3;
+    const rec = (v) => ({ v, s: "record" }), std = (v, hint) => ({ v, s: "standard", hint }), need = (hint) => ({ v: "", s: "staff", hint });
+    const nonprofit = o.org_type.includes("501c3");
+    const av = [r.av_wifi, r.screen ? "portable screen" : "", r.projector ? "portable projector" : ""].filter((x) => x && x !== "No").join("; ") || "No";
+    return [
+      { t: "Rental details", rows: [["Facility", rec(spName(r.confirmed))], ["Date", rec(fmt(r.start_off))], ["Start time", rec(t12(r.hour, r.minute))], ["End time", rec(t12(Math.floor(e) % 24, Math.round((e % 1) * 60)))], ["Engagement Network request", rec(r.code)]] },
+      { t: "Setting up an account", rows: [["Account type", rec("Organization")], ["Organization name", rec(o.name)]] },
+      { t: "Primary contact", rows: [["First name", rec(parts[0])], ["Last name", rec(parts.slice(1).join(" "))], ["Primary phone", rec(o.primary.phone)], ["Primary phone type", need("Not collected. Ask the group.")], ["Primary email", rec(o.primary.email)]] },
+      { t: "Household information", rows: [["Address 1", hasAddr ? rec(addr[0]) : need("No mailing address on file.")], ["City", hasAddr ? rec(addr[1]) : need("")], ["State", hasAddr ? rec(addr[2]) : need("")], ["Zip code", need("Not on file.")]] },
+      { t: "Rental questions", rows: [
+        ["Reservation purpose", rec(r.title)],
+        ["Expected attendance", rec(String(r.attendance))],
+        ["501(c)(3) name and EIN", nonprofit ? (o.ein ? rec(o.name + ", EIN " + o.ein) : need("EIN is missing from the group record.")) : std("Not applicable", "The group is not a 501(c)(3).")],
+        ["Set up/clean up time is included", need("The group should confirm. Time over the rental is billed at double the hourly rate.")],
+        ["Event items (rides, animals, tents, vendors...)", std("None of these", "Standard for Engagement Network meetings. Confirm if unsure.")],
+        ["Food", rec(r.food.length ? r.food.join(", ") : "No food")],
+        ["Alcohol", std("No", "Standard for Engagement Network meetings.")],
+        ["Charging/selling/donations", rec(r.charging ? "Yes" : "No")],
+        ["Open to the public", std("Yes", "Every Engagement Network meeting is public.")],
+        ["Event notes", rec(r.desc)],
+        ["How it is advertised", std("Listed on the Raleigh Engagement Network public dashboard", "Add anything else the group says it will do.")],
+        ["Giving away food/products/information", need("Not collected.")],
+        ["Tables needed", rec(String(r.tables))],
+        ["Chairs needed", rec(String(r.chairs))],
+        ["Audio/visual equipment or Wi-Fi", rec(av)],
+        ["Final attendance (after the rental)", r.final_att != null ? rec(String(r.final_att)) : need("Enter after the meeting.")]] },
+    ];
+  }
+  function parksHtml(r) {
+    const o = O.get(r.oid), secs = parksForm(r), all = secs.flatMap((s) => s.rows), n = (k) => all.filter((x) => x[1].s === k).length;
+    return `<header class="pk-head"><div><h2 id="pk-title">Parks facility rental request (prefilled)</h2><p class="muted">${esc(o.name)} · ${esc(spName(r.confirmed))} · ${fmt(r.start_off)}, ${timeRange(r)}</p></div><button class="dclose" data-pk="close" aria-label="Close">×</button></header>
+      <div class="pk-body"><p class="pk-sum"><span class="pill green">${n("record")} prefilled</span> <span class="pill blue">${n("standard")} standard answers</span> <span class="pill amber">${n("staff")} for staff to complete</span></p>
+      ${secs.map((s) => `<h3>${esc(s.t)}</h3>` + table(["Question", "Answer", "Source"], s.rows.map(([q, a]) => `<tr><td>${esc(q)}</td><td>${a.v ? esc(a.v) : '<span class="muted">(blank)</span>'}</td><td><span class="pill ${SRC[a.s][1]}">${SRC[a.s][0]}</span>${a.hint ? ` <span class="muted">${esc(a.hint)}</span>` : ""}</td></tr>`))).join("")}
+      <p class="note">Questions for individuals only (birthday, gender, race, ethnicity, mail marketing) are not asked for organizations. Print this and review the amber rows with the group, or use the CSV to fill in the Parks system.</p></div>
+      <footer class="pk-foot"><button class="btn" data-pk="print">Print / save as PDF</button><button class="btn secondary" data-pk="csv">Download CSV</button><button class="btn secondary" data-pk="copy">Copy as text</button>
+      <span class="spacer"></span>${r.parks_form_off != null ? `<span class="pill green">Marked created ${fmt(r.parks_form_off)}</span>` : '<button class="btn" data-pk="mark">Mark as created</button>'}</footer>`;
+  }
+  const parksFor = () => S.reservations.find((x) => x.id === st.parks);
+  function openParks(id) {
+    st.parks = id; const r = parksFor();
+    $("#st-parks-body").innerHTML = parksHtml(r);
+    const d = $("#st-parks"); if (!d.open) d.showModal();
+  }
+  function onParks(e) {
+    const b = e.target.closest("[data-pk]"); if (!b) return;
+    const r = parksFor(), k = b.dataset.pk;
+    if (k === "close") $("#st-parks").close();
+    else if (k === "print") { document.body.classList.add("print-parks"); window.print(); setTimeout(() => document.body.classList.remove("print-parks"), 500); }
+    else if (k === "csv") { const rows = parksForm(r).flatMap((s) => s.rows.map(([q, a]) => [s.t, q, a.v, SRC[a.s][0]])); download("Parks-rental-" + r.code + ".csv", csvText(["Section", "Question", "Answer", "Source"], rows)); toast("Downloaded. Rows marked Staff to complete have a blank answer."); }
+    else if (k === "copy") { const txt = parksForm(r).map((s) => s.t.toUpperCase() + "\n" + s.rows.map(([q, a]) => `${q}: ${a.v || "(staff to complete)"}`).join("\n")).join("\n\n"); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast("Copied. Paste it into the Parks system or an email."), () => toast("Your browser blocked copying here.", true)); }
+    else if (k === "mark") { r.parks_form_off = 0; hist("Reservation", r.id, r.oid, "Parks form", "", "Created"); toast("Marked as created. It is saved on the request."); $("#st-parks-body").innerHTML = parksHtml(r); render(); refreshDrawer(); }
+  }
+
   // ------------------------------------------------------------------ drawer (group and meeting request details)
   function orgDrawer(o) {
     const f = o.status === "Under Review" ? appFlags(o) : [], lim = S.settings.limit, u = used(o.oid, 0, "now");
@@ -384,7 +446,7 @@
       : r.status === "Registered" ? (r.start_off < 0 ? `<section class="dsec"><h4>After the meeting</h4><label>Actual attendance<input type="number" id="d-final" min="0" value="${r.final_att ?? ""}" style="width:7em"></label> <button class="btn small" data-act="save-final" data-id="${r.id}">Save</button></section>`
         : `<section class="dsec"><h4>Change</h4><button class="btn secondary" data-act="cancel-res" data-id="${r.id}">Cancel this meeting</button><p class="muted">The group and the center are told automatically.</p></section>`) : (r.notes ? `<section class="dsec"><h4>Note</h4><p>${esc(r.notes)}</p></section>` : "");
     return `<header class="dhead"><div><h2 id="dr-title">${esc(r.title)}</h2><p>${statusPill(r.status)} <span class="muted">${esc(r.code)}</span></p></div><button class="dclose" data-act="close" aria-label="Close">×</button></header>
-      <div class="dbody">${decide}<section class="dsec"><h4>Request</h4><div class="ros">${ro("Group", orgLink(r.oid))}${ro("Date", fmt(r.start_off))}${ro("Time", timeRange(r))}${ro("Expected attendance", r.attendance)}${ro("First choice", esc(spName(r.first)))}${ro("Backups", esc(r.backups.map(spName).join(", ") || "—"))}${ro("Requested", fmt(r.req_off))}${ro("Confirmed center", esc(r.confirmed ? spName(r.confirmed) : "—"))}${ro("Decided by", esc(r.reviewer || "—"))}</div><p>${esc(r.desc)}</p></section>
+      <div class="dbody">${parksReady(r) ? `<section class="dsec decide"><h4>Parks rental form</h4><p>${r.parks_form_off != null ? `<span class="pill green">Created ${fmt(r.parks_form_off)}</span>` : '<span class="pill amber">Not created yet</span>'}</p><p class="muted">Fills in the Parks form with everything we already know about this group and meeting. Staff finish the rest.</p><button class="btn" data-act="parks" data-id="${r.id}">${r.parks_form_off != null ? "Open the Parks form" : "Create Parks form (prefilled)"}</button></section>` : ""}${decide}<section class="dsec"><h4>Request</h4><div class="ros">${ro("Group", orgLink(r.oid))}${ro("Date", fmt(r.start_off))}${ro("Time", timeRange(r))}${ro("Expected attendance", r.attendance)}${ro("First choice", esc(spName(r.first)))}${ro("Backups", esc(r.backups.map(spName).join(", ") || "—"))}${ro("Requested", fmt(r.req_off))}${ro("Confirmed center", esc(r.confirmed ? spName(r.confirmed) : "—"))}${ro("Decided by", esc(r.reviewer || "—"))}</div><p>${esc(r.desc)}</p></section>
       <section class="dsec"><h4>Group</h4><p><button class="link" data-act="org" data-id="${o.oid}">${esc(o.name)}</button> · ${statusPill(o.status)} · ${esc(o.primary.name)}, ${esc(o.primary.email)}</p></section></div>`;
   }
   function openDrawer(kind, id) {
@@ -426,13 +488,15 @@
   function rerender() { render(); refreshDrawer(); }
 
   function onClick(e) {
-    const g = e.target.closest("[data-go]"); if (g) { go(g.dataset.go); return; }
+    const g = e.target.closest("[data-go]");
+    if (g) { if (g.dataset.parks) { st.rParks = true; st.rWhen = "upcoming"; st.rStatus = "all"; st.rQ = ""; st.rFlags = false; } go(g.dataset.go); return; }
     const rep = e.target.closest("[data-rep]");
     if (rep) { if (rep.dataset.rep === "year") { st.repFrom = -Math.round((T0 - new Date(T0.getFullYear(), 0, 1)) / 864e5); st.repTo = 0; } else { st.repFrom = -365; st.repTo = 0; } render(); return; }
     const t = e.target.closest("[data-act]"); if (!t) { if (e.target.id === "st-reset") { load(); closeDrawer(); render(); toast("Sample data restored."); } return; }
     const id = Number(t.dataset.id), act = t.dataset.act;
     if (act === "org") openDrawer("org", id);
     else if (act === "res") openDrawer("res", id);
+    else if (act === "parks") openParks(id);
     else if (act === "close") closeDrawer();
     else if (act === "approve-org") { approveOrg(id); rerender(); }
     else if (act === "deny-org") { if (denyOrg(id, $("#d-reason") ? $("#d-reason").value : "")) { closeDrawer(); render(); } }
@@ -453,7 +517,7 @@
   function onChange(e) {
     const t = e.target, id = t.id;
     if (id === "f-os") { st.oStatus = t.value; relist(); }
-    else if (id === "f-rs") { st.rStatus = t.value; relist(); } else if (id === "f-rw") { st.rWhen = t.value; relist(); } else if (id === "f-rf") { st.rFlags = t.checked; relist(); }
+    else if (id === "f-rs") { st.rStatus = t.value; relist(); } else if (id === "f-rw") { st.rWhen = t.value; relist(); } else if (id === "f-rf") { st.rFlags = t.checked; relist(); } else if (id === "f-rp") { st.rParks = t.checked; relist(); }
     else if (id === "f-ap") { st.period = t.value; relist(); } else if (id === "f-ac") { st.countPending = t.checked; relist(); }
     else if (id === "f-al") { const v = Math.max(1, Math.min(50, Number(t.value) || 10)); S.settings.limit = v; relist(); }
     else if (id === "f-rk") { st.reportKind = t.value; relist(); }
@@ -475,6 +539,7 @@
     root.addEventListener("click", onClick); root.addEventListener("click", onMain); root.addEventListener("input", onInput); root.addEventListener("change", onChange);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && st.drawer) closeDrawer(); });
     $("#st-scrim").addEventListener("click", closeDrawer);
+    $("#st-parks").addEventListener("click", onParks);
   }
   window.ENStaff = { show() { init(); render(); }, _state: st };
 })();

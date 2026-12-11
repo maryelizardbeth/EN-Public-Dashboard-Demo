@@ -309,6 +309,20 @@ for r in res:
 hist = [h for h in hist if h["off"] <= 0]
 hist.sort(key=lambda h: -h["off"])
 
+# ------------------------------------------------------------------ extra answers the reservation form would collect for Parks
+# (equipment and the Parks facility questions), plus a fictional EIN for the 501(c)(3) groups. Drawn last so nothing above changes.
+for o in orgs:
+    o["ein"] = f"99-{rng.randint(1000000, 9999999)}" if "501c3" in o["org_type"] else ""
+for r in res:
+    r["tables"] = rng.choice([0, 0, 2, 4, 6, 8])
+    r["chairs"] = rng.choice([0, 10, 20, 30, 40, 60])
+    r["screen"] = rng.random() < 0.3
+    r["projector"] = rng.random() < 0.3
+    r["food"] = rng.choice([[], [], [], ["Other food"], ["On-Site Catering"]])
+    r["charging"] = False
+    r["av_wifi"] = rng.choice(["No", "No", "Wi-Fi for a presentation", "Microphone and speaker", "Wi-Fi and a screen"])
+    r["parks_form_off"] = None
+
 payload = {
     "built": TODAY.isoformat(), "note": "Fictional staff-tracker data (see build_staff_data.py).",
     "orgs": orgs, "reservations": res, "renewals": renewals, "history": hist,

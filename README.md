@@ -35,7 +35,7 @@ past meetings, renewals and a 600-entry change history).
 - **Groups:** searchable list with a detail panel for editing; fields the system sets (ID, dates, district, CAC) are read-only.
   Each group shows its allotment meter and recent history.
 - **Meeting requests:** all requests, the allotment rule (calendar year, fiscal year or rolling 12 months, an editable limit,
-  and a switch for counting pending requests) and a Parks export (CSV) of upcoming approved meetings.
+  and a switch for counting pending requests) a Parks export (CSV) of upcoming approved meetings, and a **Create Parks form (prefilled)** button on each approved meeting: it fills the Parks rental form with what we know (group/contact/date/center/attendance/equipment/food), marks standard answers and blanks, and can be printed, downloaded as CSV or copied.
 - **Renewals:** who is due or late, a 30-day grace period, approve a submitted renewal, a "run the lapse check" button.
 - **Reports:** program snapshot, applications and meeting space use, each with a date range, CSV, print and copy summary.
 

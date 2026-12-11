@@ -56,7 +56,7 @@ Everything on this tab is fictional and edits reset on refresh. Suggested five-m
 2. **Review queue:** open a meeting request with red problems (short notice, over 99 people, center already booked) and show
    that the checks are automatic. Approve one that is clear: show the toast (ID, renewal date, email queued).
 3. **Groups:** search a group, open it: editable contact and notes, read-only system fields, allotment meter, history.
-4. **Meeting requests:** switch the allotment rule between calendar year, fiscal year and rolling 12 months: the checks move.
+4. **Meeting requests:** open an approved meeting and click **Create Parks form (prefilled)**: show the prefilled/standard/blank rows, then print or download it. Then switch the allotment rule between calendar year, fiscal year and rolling 12 months: the checks move.
    This is the question still open for the team.
 5. **Renewals:** due soon, overdue, grace period; approve a submitted renewal; "Run the lapse check".
 6. **Reports:** pick one, change the dates, download the CSV, print.
