@@ -26,18 +26,18 @@ the same data, map and search state, so the search carries over.
 **Staff tracker** in the header (or `#staff` on the web address) is a demo of the "dream state" tool program staff would
 use to maintain their data, monitor the program and report out. It is separate from the public views and uses
 `staff-data.js`, a fictional dataset built on the same 64 groups (plus applications under review, lapsed and denied groups,
-past meetings, renewals, resource requests, funding and a 600-entry change history).
+past meetings, renewals and a 600-entry change history).
 
-- **Overview:** counts, "needs attention" list, recent activity, charts.
+- **Overview:** four counts, a "Needs attention" list, groups by status and meetings per month.
 - **Review queue:** applications and meeting requests with automatic rule checks (14-day notice, 90-day horizon, 99 people,
   allotment, center double-booking, email mismatch, map pin left at the default). Approve assigns the next ID
   (year x 10000 + running count), sets renewal one year out and "queues" the welcome email; deny needs a reason.
-- **Groups / Meeting requests:** searchable lists with a detail drawer for editing; fields the system sets (ID, dates,
-  district, CAC) are read-only. Parks export (CSV) of upcoming approved meetings.
-- **Renewals / Allotment:** renewal states with a 30-day grace period and a "run the lapse check" button; allotment by
-  calendar year, fiscal year or rolling 12 months, with an editable limit and a switch for counting pending requests.
-- **Programs & funding:** the Asana resource and funding requests tracked beside each group.
-- **Reports** (five kinds, date range, CSV, print, copy summary), **Data quality**, **History**.
+- **Groups:** searchable list with a detail panel for editing; fields the system sets (ID, dates, district, CAC) are read-only.
+  Each group shows its allotment meter and recent history.
+- **Meeting requests:** all requests, the allotment rule (calendar year, fiscal year or rolling 12 months, an editable limit,
+  and a switch for counting pending requests) and a Parks export (CSV) of upcoming approved meetings.
+- **Renewals:** who is due or late, a 30-day grace period, approve a submitted renewal, a "run the lapse check" button.
+- **Reports:** program snapshot, applications and meeting space use, each with a date range, CSV, print and copy summary.
 
 Edits are kept in memory only, so they disappear when the page is refreshed (**Reset demo data** restores the sample).
 Public views do not change when you edit staff data. Regenerate the data with `python data_prep/build_staff_data.py`

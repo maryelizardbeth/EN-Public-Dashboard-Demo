@@ -29,9 +29,9 @@
   let O = new Map();                  // oid -> organization
   let SP = new Map();                 // space id -> space
   const st = {
-    sec: "overview", oStatus: "all", oQ: "", oSort: "name", rStatus: "all", rWhen: "upcoming", rQ: "", rFlags: false,
-    period: "calendar", countPending: false, renewView: "attention", reportKind: "snapshot", repFrom: -365, repTo: 0,
-    hEntity: "all", hQ: "", drawer: null,
+    sec: "overview", oStatus: "all", oQ: "", rStatus: "all", rWhen: "upcoming", rQ: "", rFlags: false,
+    period: "calendar", countPending: false, reportKind: "snapshot", repFrom: -365, repTo: 0,
+    drawer: null,
   };
   function load() {
     S = clone(window.EN_STAFF);
@@ -153,69 +153,37 @@
   const SECTIONS = [
     { id: "overview", label: "Overview", sub: "What needs attention and how the program is doing" },
     { id: "queue", label: "Review queue", sub: "New applications and meeting requests waiting for a decision" },
-    { id: "orgs", label: "Groups", sub: "Every group's record: contacts, status, tier, history" },
-    { id: "res", label: "Meeting requests", sub: "All requests, with the rule checks and the Parks export" },
+    { id: "orgs", label: "Groups", sub: "Look up and update a group's record" },
+    { id: "res", label: "Meeting requests", sub: "All requests, the allotment rule and the Parks export" },
     { id: "renewals", label: "Renewals", sub: "Who is due, who is late, who should lapse" },
-    { id: "allot", label: "Allotment", sub: "Meetings used per group in the chosen period" },
-    { id: "programs", label: "Programs & funding", sub: "Resource requests and funding that arrive through Asana today" },
     { id: "reports", label: "Reports", sub: "Build a report, download it, print it" },
-    { id: "quality", label: "Data quality", sub: "Things that need cleaning up" },
-    { id: "history", label: "History", sub: "Every change, who made it and when" },
   ];
   const pendingApps = () => S.orgs.filter((o) => o.status === "Under Review");
   const pendingRes = () => S.reservations.filter((r) => r.status === "Under Review");
-  const qualityChecks = () => {
-    const reg = S.orgs.filter((o) => o.status === "Registered"), seen = {}, dup = new Set();
-    S.orgs.forEach((o) => { const e = o.primary.email.toLowerCase(); (seen[e] = seen[e] || []).push(o); });
-    Object.values(seen).forEach((a) => { if (a.length > 1) a.forEach((o) => dup.add(o)); });
-    const noRes = (o) => !S.reservations.some((r) => r.oid === o.oid && r.status === "Registered");
-    return [
-      { t: "Map pin left at the form's default spot", why: "These groups show up at City Hall on the public map until someone corrects the location.", items: S.orgs.filter((o) => o.default_pin && (o.status === "Registered" || o.status === "Under Review")) },
-      { t: "Registered groups with no public contact", why: "The public dashboard has nothing to show residents for these groups.", items: reg.filter((o) => !o.public_contact) },
-      { info: true, t: "Registered groups with no backup contact", why: "If the primary contact leaves, there is no one else on file.", items: reg.filter((o) => !o.backup) },
-      { t: "Same email used by more than one group", why: "Could be a data entry mistake, or one person running two groups.", items: Array.from(dup) },
-      { t: "Registered groups with no mailing address", why: "Needed for printed mailers.", items: reg.filter((o) => !o.mailing_address) },
-      { info: true, t: "Registered groups that have never held a meeting", why: "May be worth a check-in call.", items: reg.filter(noRes) },
-      { t: "Past meetings with no final attendance", why: "Attendance feeds the reports.", items: S.reservations.filter((r) => r.status === "Registered" && r.start_off < 0 && r.final_att == null).map((r) => O.get(r.oid)) },
-    ];
-  };
-  const qualityTotal = () => qualityChecks().filter((c) => !c.info).reduce((n, c) => n + c.items.length, 0);   // "info" checks are listed but not counted as problems
 
   // ---- Overview
   function secOverview() {
     const reg = S.orgs.filter((o) => o.status === "Registered");
-    const due30 = reg.filter((o) => o.renewal_due_off >= 0 && o.renewal_due_off <= 30).length;
-    const overdue = reg.filter((o) => o.renewal_due_off < 0).length;
+    const late = reg.filter((o) => o.renewal_due_off <= 30).length;
     const up30 = S.reservations.filter((r) => r.status === "Registered" && r.start_off >= 0 && r.start_off <= 30).length;
-    const held = S.reservations.filter((r) => r.status === "Registered" && r.start_off < 0 && yr(r.start_off) === yr(0)).length;
     const pa = pendingApps(), pr = pendingRes();
     const redRes = pr.filter((r) => worst(resFlags(r)) === "red").length;
-    const lim = S.settings.limit, near = reg.filter((o) => used(o.oid, 0, "now") >= lim * 0.8).length;
     const tile = (n, l, go, cls) => `<button type="button" class="kpi ${cls || ""}" data-go="${go}"><b>${n}</b><span>${l}</span></button>`;
     const attn = [];
     if (pa.length) attn.push(`<li><b>${plural(pa.length, "application")}</b> waiting for review; the oldest has waited ${Math.max(...pa.map((o) => -o.applied_off))} days. <button class="link" data-go="queue">Open the queue</button></li>`);
     if (pr.length) attn.push(`<li><b>${plural(pr.length, "meeting request")}</b> waiting, ${redRes} with rule problems to look at. <button class="link" data-go="queue">Open the queue</button></li>`);
     const sub = S.renewals.filter((r) => r.status === "Submitted").length;
     if (sub) attn.push(`<li><b>${plural(sub, "renewal")}</b> submitted and ready to approve. <button class="link" data-go="renewals">Renewals</button></li>`);
+    const overdue = reg.filter((o) => o.renewal_due_off < 0).length;
     if (overdue) attn.push(`<li><b>${plural(overdue, "group")}</b> past their renewal date (the grace period is ${S.settings.grace_days} days). <button class="link" data-go="renewals">Renewals</button></li>`);
-    if (near) attn.push(`<li><b>${plural(near, "group")}</b> at 80% or more of the ${lim}-meeting allotment. <button class="link" data-go="allot">Allotment</button></li>`);
-    const q = qualityTotal(); if (q) attn.push(`<li><b>${plural(q, "data issue")}</b> to clean up. <button class="link" data-go="quality">Data quality</button></li>`);
     const byStatus = ["Registered", "Under Review", "Lapsed", "Denied"].map((s) => ({ label: s, value: S.orgs.filter((o) => o.status === s).length }));
-    const mths = lastMonths(12);
-    const apps = mths.map((m) => ({ label: monthLabel(m), value: S.orgs.filter((o) => o.applied_off != null && monthIdx(o.applied_off) === m).length }));
-    const mtgs = mths.map((m) => ({ label: monthLabel(m), value: S.reservations.filter((r) => r.status === "Registered" && r.start_off <= 0 && monthIdx(r.start_off) === m).length }));
-    const centers = {}; S.reservations.filter((r) => r.status === "Registered" && r.start_off >= -365).forEach((r) => { centers[r.confirmed] = (centers[r.confirmed] || 0) + 1; });
-    const topC = Object.entries(centers).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => ({ label: spName(Number(id)), value: v }));
-    const recent = S.history.slice().sort((a, b) => b.off - a.off).slice(0, 8).map((h) => `<li><span class="when">${fmtS(h.off)}</span> <b>${esc(nm(h.oid))}</b>: ${esc(h.field)} ${h.old ? esc(h.old) + " → " : ""}${esc(h.new)}</li>`).join("");
+    const mtgs = lastMonths(12).map((m) => ({ label: monthLabel(m), value: S.reservations.filter((r) => r.status === "Registered" && r.start_off <= 0 && monthIdx(r.start_off) === m).length }));
     return { top: "", list: `
-      <div class="kpis">${tile(reg.length, "registered groups", "orgs")}${tile(pa.length + pr.length, "waiting for review", "queue", pa.length + pr.length ? "warn" : "")}${tile(due30, "renewals due in 30 days", "renewals")}${tile(overdue, "renewals overdue", "renewals", overdue ? "warn" : "")}${tile(up30, "meetings in the next 30 days", "res")}${tile(held, "meetings held this year", "res")}</div>
+      <div class="kpis">${tile(reg.length, "registered groups", "orgs")}${tile(pa.length + pr.length, "waiting for review", "queue", pa.length + pr.length ? "warn" : "")}${tile(late, "renewals due within 30 days or late", "renewals", overdue ? "warn" : "")}${tile(up30, "meetings in the next 30 days", "res")}</div>
       <div class="grid2">
         <section class="card"><h3>Needs attention</h3>${attn.length ? `<ul class="attn">${attn.join("")}</ul>` : '<p class="muted">Nothing is waiting. Nice.</p>'}</section>
-        <section class="card"><h3>Recent activity</h3><ul class="feed">${recent}</ul><button class="link" data-go="history">See the full history</button></section>
         <section class="card"><h3>Groups by status</h3>${hbar(byStatus)}</section>
-        <section class="card"><h3>Most-used meeting centers (past 12 months)</h3>${hbar(topC, "teal")}</section>
-        <section class="card"><h3>New applications per month</h3>${cols(apps)}</section>
-        <section class="card"><h3>Meetings held per month</h3>${cols(mtgs, "navy")}</section>
+        <section class="card" style="grid-column:1/-1"><h3>Meetings held per month</h3>${cols(mtgs, "navy")}</section>
       </div>` };
   }
 
@@ -247,8 +215,7 @@
   function secOrgs() {
     const top = `<div class="filters"><label>Search<input type="search" id="f-oq" value="${esc(st.oQ)}" placeholder="Name, ID, contact or type"></label>
       <label>Status<select id="f-os">${["all", "Registered", "Under Review", "Lapsed", "Denied"].map((s) => `<option value="${s}" ${st.oStatus === s ? "selected" : ""}>${s === "all" ? "All statuses" : s}</option>`).join("")}</select></label>
-      <label>Sort by<select id="f-osort">${[["name", "Name"], ["renewal", "Renewal date (soonest)"], ["used", "Meetings used (most)"], ["approved", "Newest approved"], ["id", "Engagement Network ID"]].map(([v, l]) => `<option value="${v}" ${st.oSort === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <button class="btn small secondary" id="o-export" type="button">Download list (CSV)</button></div>`;
+    </div>`;
     return { top, list: orgsList() };
   }
   function orgRowsData() {
@@ -256,8 +223,7 @@
     if (st.oStatus !== "all") a = a.filter((o) => o.status === st.oStatus);
     if (st.oQ) { const q = st.oQ.toLowerCase(); a = a.filter((o) => (o.name + " " + (o.org_id || "") + " " + o.primary.name + " " + o.primary.email + " " + o.org_type + " " + o.group).toLowerCase().includes(q)); }
     const u = new Map(a.map((o) => [o.oid, used(o.oid, 0, "now")]));
-    const by = { name: (x, y) => x.name.localeCompare(y.name), renewal: (x, y) => (x.renewal_due_off ?? 9e9) - (y.renewal_due_off ?? 9e9), used: (x, y) => u.get(y.oid) - u.get(x.oid), approved: (x, y) => (y.approved_off ?? -9e9) - (x.approved_off ?? -9e9), id: (x, y) => (x.org_id ?? 9e9) - (y.org_id ?? 9e9) };
-    return { a: a.sort(by[st.oSort]), u };
+    return { a: a.sort((x, y) => x.name.localeCompare(y.name)), u };
   }
   function orgsList() {
     const { a, u } = orgRowsData();
@@ -282,7 +248,10 @@
       <label>When<select id="f-rw">${opt(st.rWhen, [["upcoming", "Upcoming"], ["past", "Past"], ["all", "All dates"]])}</select></label>
       <label class="chk"><input type="checkbox" id="f-rf" ${st.rFlags ? "checked" : ""}> Only requests with rule problems</label>
       <button class="btn small" id="r-parks" type="button">Download Parks export (CSV)</button></div>
-      <p class="note">The Parks export lists upcoming approved meetings in one file so staff stop re-typing them into the facility rental application. The real column layout will match whatever Parks can import.</p>`;
+      <div class="filters"><b class="flt-t">Allotment rule <span class="muted">(how it is counted is still to be decided)</span></b>
+        <label>Count meetings per<select id="f-ap">${opt(st.period, [["calendar", "Calendar year"], ["fiscal", "Fiscal year (Jul–Jun)"], ["rolling", "Rolling 12 months"]])}</select></label>
+        <label>Limit per group<input type="number" id="f-al" min="1" max="50" value="${S.settings.limit}" style="width:5em"></label>
+        <label class="chk"><input type="checkbox" id="f-ac" ${st.countPending ? "checked" : ""}> Also count requests still under review</label></div>`;
     return { top, list: resList() };
   }
   function resList() {
@@ -303,18 +272,15 @@
 
   // ---- Renewals
   function secRenewals() {
-    const top = `<div class="filters"><label>Show<select id="f-rv">${[["attention", "Needs attention (due within 90 days or late)"], ["all", "All registered groups"], ["lapsed", "Lapsed groups"]].map(([v, l]) => `<option value="${v}" ${st.renewView === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <button class="btn small secondary" id="rn-sweep" type="button">Run the lapse check now</button></div>
-      <p class="note">Rule used here: a renewal is due one year after approval (or after the last renewal), with a ${S.settings.grace_days}-day grace period before a group moves to Lapsed. The nightly notebook will send the reminders and do the lapsing.</p>`;
+    const top = `<div class="filters"><button class="btn small secondary" id="rn-sweep" type="button">Run the lapse check now</button>
+      <span class="muted">A renewal is due one year after approval; there is a ${S.settings.grace_days}-day grace period before a group moves to Lapsed.</span></div>`;
     return { top, list: renewalsList() };
   }
   function renewalsList() {
     const sub = S.renewals.filter((r) => r.status === "Submitted").map((r) => `<article class="qcard blue"><div class="qmain"><h4>${orgLink(r.oid)}</h4><p class="muted">Submitted ${fmt(r.submitted_off)} · ${esc((O.get(r.oid) || {}).tier || "")} · testimonial ${r.testimonial_ok ? "OK to use" : "not allowed"}</p><p>${esc(r.summary)}</p></div>
       <div class="qbtns"><button class="btn small" data-act="approve-renewal" data-id="${r.oid}">Approve renewal</button></div></article>`).join("");
     let a = S.orgs.filter((o) => o.status === "Registered" || o.status === "Lapsed");
-    if (st.renewView === "attention") a = a.filter((o) => o.status === "Registered" && o.renewal_due_off <= 90);
-    else if (st.renewView === "lapsed") a = a.filter((o) => o.status === "Lapsed");
-    else a = a.filter((o) => o.status === "Registered");
+    a = a.filter((o) => o.status === "Lapsed" || o.renewal_due_off <= 90);        // lapsed groups, plus anyone due within 90 days or late
     a.sort((x, y) => (x.renewal_due_off ?? 0) - (y.renewal_due_off ?? 0));
     const act = (o) => {
       const s = renewalState(o), b = [];
@@ -326,36 +292,6 @@
       `<h3 class="sec-h">Renewal dates <span class="count">${a.length}</span></h3>` +
       table(["Group", "Tier", "Approved", "Last renewed", "Renewal due", "State", ""], a.map((o) => { const s = renewalState(o);
         return `<tr><td>${orgLink(o.oid)}</td><td>${esc(o.tier || "—")}</td><td>${fmt(o.approved_off)}</td><td>${fmt(o.renewed_off)}</td><td>${o.status === "Lapsed" ? "—" : fmt(o.renewal_due_off)}</td><td><span class="pill ${s.c}">${esc(s.t)}</span></td><td class="actions">${act(o)}</td></tr>`; }));
-  }
-
-  // ---- Allotment
-  function secAllot() {
-    const top = `<div class="filters"><label>Count meetings per<select id="f-ap">${[["calendar", "Calendar year"], ["fiscal", "Fiscal year (July–June)"], ["rolling", "Rolling 12 months"]].map(([v, l]) => `<option value="${v}" ${st.period === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label>Limit per group<input type="number" id="f-al" min="1" max="50" value="${S.settings.limit}" style="width:5em"></label>
-      <label class="chk"><input type="checkbox" id="f-ac" ${st.countPending ? "checked" : ""}> Also count requests still under review</label></div>
-      <p class="note">How the allotment is defined is still an open question for the program team. Change the period, the limit or whether pending requests count and watch who is affected. The queue's rule checks use the same setting.</p>`;
-    return { top, list: allotList() };
-  }
-  function allotList() {
-    const lim = S.settings.limit;
-    const rows = S.orgs.filter((o) => o.status === "Registered").map((o) => ({ o, n: used(o.oid, 0, "now") })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
-    const full = rows.filter((x) => x.n >= lim).length, near = rows.filter((x) => x.n >= lim * 0.8 && x.n < lim).length;
-    return `<div class="kpis"><div class="kpi static"><b>${full}</b><span>groups at or over the limit</span></div><div class="kpi static"><b>${near}</b><span>groups at 80% or more</span></div><div class="kpi static"><b>${rows.length}</b><span>groups that used a meeting in ${periodLabel(0)}</span></div></div>` +
-      table(["Group", "Used", "Left", "Tier"], rows.map(({ o, n }) => `<tr><td>${orgLink(o.oid)}</td><td>${meter(n, lim)}</td><td>${Math.max(0, lim - n)}</td><td>${esc(o.tier || "—")}</td></tr>`));
-  }
-
-  // ---- Programs and funding
-  function secPrograms() {
-    const rq = S.requests.slice().sort((a, b) => b.submitted_off - a.submitted_off), fu = S.funding.slice().sort((a, b) => b.applied_off - a.applied_off);
-    const sel = (cur, arr, attr, id) => `<select ${attr}="${id}" aria-label="Status">${arr.map((v) => `<option ${cur === v ? "selected" : ""}>${v}</option>`).join("")}</select>`;
-    const fys = [...new Set(S.funding.map((f) => f.fy))].sort();
-    const tiles = fys.map((y) => `<div class="kpi static"><b>${money(S.funding.filter((f) => f.fy === y).reduce((n, f) => n + f.awarded, 0))}</b><span>awarded in ${y}</span></div>`).join("");
-    return { top: "", list: `<div class="kpis"><div class="kpi static"><b>${S.requests.filter((r) => r.status === "Under Review" || r.status === "Registered").length}</b><span>resource requests open</span></div>${tiles}<div class="kpi static"><b>${S.funding.filter((f) => f.status === "Applied").length}</b><span>funding applications to decide</span></div></div>
-      <p class="note">Today these requests come in through the Asana forms. Here they are tracked beside the group record so you can see everything a group has asked for in one place. The Asana number stays attached so nothing gets lost in the move.</p>
-      <h3 class="sec-h">Resource requests <span class="count">${rq.length}</span></h3>` +
-      table(["Group", "Request", "Submitted", "Needed by", "Asana", "Status"], rq.map((r) => `<tr><td>${orgLink(r.oid)}</td><td>${esc(r.type)}${r.quantity ? ` <span class="muted">(${r.quantity})</span>` : ""}</td><td>${fmt(r.submitted_off)}</td><td>${fmt(r.needed_off)}</td><td>${esc(r.ref)}</td><td>${sel(r.status, ["Under Review", "Registered", "Completed", "Denied", "Cancelled"], "data-reqst", r.id)}</td></tr>`)) +
-      `<h3 class="sec-h">Funding <span class="count">${fu.length}</span></h3>` +
-      table(["Group", "Program", "Year", "Applied", "Requested", "Awarded", "Asana", "Status"], fu.map((f) => `<tr><td>${orgLink(f.oid)}</td><td>${esc(f.program)}</td><td>${f.fy}</td><td>${fmt(f.applied_off)}</td><td>${money(f.requested)}</td><td>${money(f.awarded)}</td><td>${esc(f.ref)}</td><td>${sel(f.status, ["Applied", "Approved", "Completed", "Denied"], "data-fust", f.id)}</td></tr>`)) };
   }
 
   // ---- Reports
@@ -385,20 +321,9 @@
           { t: "By month", h: ["Month", "Meetings", "Attendance"], r: mIdx.map((m) => { const x = held.filter((r) => monthIdx(r.start_off) === m); return [monthLabel(m), x.length, x.reduce((n, r) => n + att(r), 0)]; }), bar: true },
           { t: "Groups that used the most meetings", h: ["Group", "Meetings"], r: tally(held, (r) => nm(r.oid)).slice(0, 10), bar: true }] };
     }
-    if (st.reportKind === "retention") {
-      const cohort = S.orgs.filter((o) => o.approved_off != null && o.approved_off <= -365), ren = cohort.filter((o) => o.renewed_off != null).length, lap = cohort.filter((o) => o.status === "Lapsed").length;
-      const nxt = lastMonths(1)[0]; const months = Array.from({ length: 6 }, (_, i) => nxt + i);
-      return { title: "Renewals and retention", sub: "Groups approved a year or more ago; renewals due ahead", kpis: [["Groups a year or older", cohort.length], ["Renewed", ren], ["Lapsed", lap], ["Retention", cohort.length ? Math.round((ren / Math.max(1, ren + lap)) * 100) + "%" : "—"]],
-        tables: [{ t: "Renewals due, next six months", h: ["Month", "Groups due"], r: months.map((m) => [monthLabel(m), reg.filter((o) => monthIdx(o.renewal_due_off) === m).length]), bar: true },
-          { t: "Lapsed groups", h: ["Group", "ID", "Approved", "Was due"], r: S.orgs.filter((o) => o.status === "Lapsed").map((o) => [o.name, o.org_id, fmt(o.approved_off), fmt(o.renewal_due_off)]) }] };
-    }
-    const rq = S.requests.filter((r) => inR(r.submitted_off)), fu = S.funding.filter((f) => inR(f.applied_off));
-    return { title: "Resource requests and funding", sub: rng, kpis: [["Resource requests", rq.length], ["Completed", rq.filter((r) => r.status === "Completed").length], ["Funding awarded", money(fu.reduce((n, f) => n + f.awarded, 0))], ["Funding requested", money(fu.reduce((n, f) => n + f.requested, 0))]],
-      tables: [{ t: "Requests by type", h: ["Type", "Requests"], r: tally(rq, "type"), bar: true }, { t: "Requests by status", h: ["Status", "Requests"], r: tally(rq, "status"), bar: true },
-        { t: "Funding by program", h: ["Program", "Applications", "Requested", "Awarded"], r: Object.entries(fu.reduce((m, f) => { const x = (m[f.program] = m[f.program] || [0, 0, 0]); x[0]++; x[1] += f.requested; x[2] += f.awarded; return m; }, {})).map(([k, v]) => [k, v[0], money(v[1]), money(v[2])]) }] };
   }
   function secReports() {
-    const kinds = [["snapshot", "Program snapshot"], ["applications", "Applications"], ["space", "Meeting space use"], ["retention", "Renewals & retention"], ["programs", "Resource requests & funding"]];
+    const kinds = [["snapshot", "Program snapshot"], ["applications", "Applications"], ["space", "Meeting space use"]];
     const top = `<div class="filters"><label>Report<select id="f-rk">${kinds.map(([v, l]) => `<option value="${v}" ${st.reportKind === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>From<input type="date" id="f-rfrom" value="${iso(st.repFrom)}"></label><label>To<input type="date" id="f-rto" value="${iso(st.repTo)}"></label>
       <button class="btn small secondary" data-rep="week" type="button">Last 12 months</button><button class="btn small secondary" data-rep="year" type="button">This calendar year</button>
@@ -423,36 +348,14 @@
     return `${r.title} (${r.sub})\n` + r.kpis.map(([l, v]) => `• ${l}: ${v}`).join("\n") + (t0 ? `\n\n${t0.t}:\n` + t0.r.slice(0, 6).map((x) => `• ${x[0]}: ${x[1]}`).join("\n") : "") + "\n(Sample data)";
   }
 
-  // ---- Data quality
-  function secQuality() {
-    const checks = qualityChecks();
-    return { top: "", list: `<p class="note">These checks run on every group. In the real tool the same list would be a nightly notebook that e-mails the owner.</p>` + checks.map((c) => `<details class="qc" ${c.items.length ? "" : ""}><summary><span class="pill ${c.items.length ? (c.info ? "grey" : "amber") : "green"}">${c.items.length || "✓"}</span> <b>${esc(c.t)}</b>${c.info ? ' <span class="muted">(for information)</span>' : ""}</summary><p class="muted">${esc(c.why)}</p>
-      ${c.items.length ? `<ul class="qc-list">${[...new Set(c.items)].map((o) => `<li>${orgLink(o.oid)} <span class="muted">${esc(o.status)}</span></li>`).join("")}</ul>` : '<p class="muted">Nothing to fix.</p>'}</details>`).join("") };
-  }
-
-  // ---- History
-  function secHistory() {
-    const top = `<div class="filters"><label>Search<input type="search" id="f-hq" value="${esc(st.hQ)}" placeholder="Group, field or value"></label>
-      <label>Type<select id="f-he">${["all", "Organization", "Reservation"].map((v) => `<option value="${v}" ${st.hEntity === v ? "selected" : ""}>${v === "all" ? "Groups and meetings" : v === "Organization" ? "Groups only" : "Meeting requests only"}</option>`).join("")}</select></label></div>`;
-    return { top, list: histList() };
-  }
-  function histList() {
-    let a = S.history.slice().sort((x, y) => y.off - x.off);
-    if (st.hEntity !== "all") a = a.filter((h) => h.entity === st.hEntity);
-    if (st.hQ) { const q = st.hQ.toLowerCase(); a = a.filter((h) => (nm(h.oid) + " " + h.field + " " + h.old + " " + h.new + " " + h.by).toLowerCase().includes(q)); }
-    const n = a.length; a = a.slice(0, 250);
-    return `<p class="muted count-line">${n > 250 ? "Showing the latest 250 of " : ""}${plural(n, "change")}</p>` + table(["Date", "Who", "Group", "What", "Change"], a.map((h) => `<tr><td>${fmt(h.off)}</td><td>${esc(h.by)}</td><td>${orgLink(h.oid)}</td><td>${h.entity === "Reservation" ? "Meeting request · " : ""}${esc(h.field)}</td><td>${h.old ? `<span class="muted">${esc(h.old)}</span> → ` : ""}<b>${esc(h.new)}</b></td></tr>`));
-  }
-
-  const SEC_FN = { overview: secOverview, queue: secQueue, orgs: secOrgs, res: secRes, renewals: secRenewals, allot: secAllot, programs: secPrograms, reports: secReports, quality: secQuality, history: secHistory };
-  const LIST_FN = { orgs: orgsList, res: resList, renewals: renewalsList, allot: allotList, reports: reportHtml, history: histList };
+  const SEC_FN = { overview: secOverview, queue: secQueue, orgs: secOrgs, res: secRes, renewals: secRenewals, reports: secReports };
+  const LIST_FN = { orgs: orgsList, res: resList, renewals: renewalsList, reports: reportHtml };
 
   // ------------------------------------------------------------------ drawer (group and meeting request details)
   function orgDrawer(o) {
     const f = o.status === "Under Review" ? appFlags(o) : [], lim = S.settings.limit, u = used(o.oid, 0, "now");
     const myRes = S.reservations.filter((r) => r.oid === o.oid).sort((a, b) => b.start_off - a.start_off).slice(0, 6);
-    const myHist = S.history.filter((h) => h.oid === o.oid).sort((a, b) => b.off - a.off).slice(0, 8);
-    const rq = S.requests.filter((r) => r.oid === o.oid), fu = S.funding.filter((x) => x.oid === o.oid);
+    const myHist = S.history.filter((h) => h.oid === o.oid).sort((a, b) => b.off - a.off).slice(0, 5);
     const ro = (l, v) => `<div class="ro"><span>${l}</span><b>${v}</b></div>`;
     const field = (l, id, v, type) => `<label>${l}<input type="${type || "text"}" id="${id}" value="${esc(v)}"></label>`;
     const status = o.status === "Registered" || o.status === "Lapsed" ? `<label>Status<select id="d-status"><option ${o.status === "Registered" ? "selected" : ""}>Registered</option><option ${o.status === "Lapsed" ? "selected" : ""}>Lapsed</option></select></label>` : `<div class="ro"><span>Status</span><b>${statusPill(o.status)}</b></div>`;
@@ -462,14 +365,13 @@
     return `<header class="dhead"><div><h2 id="dr-title">${esc(o.name)}</h2><p>${statusPill(o.status)} ${o.org_id ? `<span class="muted">ID ${o.org_id}</span>` : '<span class="muted">No ID until approved</span>'} · ${esc(o.org_type)}</p></div><button class="dclose" data-act="close" aria-label="Close">×</button></header>
       <div class="dbody">${decide}
       <section class="dsec"><h4>Edit</h4><div class="two">${status}<label>Membership tier<select id="d-tier" ${o.status === "Under Review" || o.status === "Denied" ? "disabled" : ""}>${["General Membership", "Tier 2", "Tier 1"].map((t) => `<option ${o.tier === t ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
-        <div class="two">${field("Staff owner", "d-owner", o.staff_owner)}${field("Public contact (shown on the public dashboard)", "d-public", o.public_contact)}</div>
+        ${field("Public contact (shown on the public dashboard)", "d-public", o.public_contact)}
         <div class="two">${field("Primary contact", "d-pname", o.primary.name)}${field("Primary email", "d-pemail", o.primary.email, "email")}</div>
-        <div class="two">${field("Primary phone", "d-pphone", o.primary.phone)}${field("Backup contact", "d-bname", o.backup ? o.backup.name + " · " + o.backup.email : "")}</div>
+        ${field("Primary phone", "d-pphone", o.primary.phone)}
         <label>Staff notes<textarea id="d-notes" rows="3">${esc(o.notes)}</textarea></label><button class="btn" data-act="save-org" data-id="${o.oid}">Save changes</button></section>
-      <section class="dsec"><h4>Set by the system <span class="muted">(read-only so staff cannot break the rules)</span></h4><div class="ros">${ro("Applied", fmt(o.applied_off))}${ro("Approved", fmt(o.approved_off))}${ro("Renewal due", o.status === "Registered" ? fmt(o.renewal_due_off) : "—")}${ro("Last renewed", fmt(o.renewed_off))}${ro("Council district", esc(o.district))}${ro("CAC", esc(o.cac || "—"))}${ro("Eligibility answers", o.elig_count + " of 6 yes")}${ro("Welcome email", esc(o.welcome_sent || "—"))}${ro("Mailing address", esc(o.mailing_address || "—"))}</div></section>
+      <section class="dsec"><h4>Set by the system <span class="muted">(read-only so staff cannot break the rules)</span></h4><div class="ros">${ro("Applied", fmt(o.applied_off))}${ro("Approved", fmt(o.approved_off))}${ro("Renewal due", o.status === "Registered" ? fmt(o.renewal_due_off) : "—")}${ro("Council district", esc(o.district))}${ro("CAC", esc(o.cac || "—"))}</div></section>
       ${o.status === "Registered" ? `<section class="dsec"><h4>Meeting allotment</h4><p>${meter(u, lim)} in ${periodLabel(0)}</p></section>` : ""}
       <section class="dsec"><h4>Meeting requests</h4>${myRes.length ? `<ul class="mini">${myRes.map((r) => `<li><button class="link" data-act="res" data-id="${r.id}">${esc(r.title)}</button> · ${fmtS(r.start_off)} · ${statusPill(r.status)}</li>`).join("")}</ul>` : '<p class="muted">None yet.</p>'}</section>
-      ${rq.length + fu.length ? `<section class="dsec"><h4>Resource requests and funding</h4><ul class="mini">${rq.map((r) => `<li>${esc(r.type)} · ${statusPill(r.status)}</li>`).join("")}${fu.map((x) => `<li>${esc(x.program)} ${x.fy} · ${money(x.requested)} requested · ${statusPill(x.status)}</li>`).join("")}</ul></section>` : ""}
       <section class="dsec"><h4>History</h4>${myHist.length ? `<ul class="mini">${myHist.map((h) => `<li><span class="when">${fmtS(h.off)}</span> ${esc(h.field)}: ${h.old ? esc(h.old) + " → " : ""}<b>${esc(h.new)}</b> <span class="muted">${esc(h.by)}</span></li>`).join("")}</ul>` : '<p class="muted">No history yet.</p>'}</section></div>`;
   }
   function resDrawer(r) {
@@ -500,7 +402,7 @@
     const set = (label, cur, nv, apply) => { if (String(cur ?? "") !== nv) { ch.push([label, String(cur ?? ""), nv]); apply(nv); } };
     const stSel = $("#d-status"), statusChanged = !!stSel && stSel.value !== o.status; if (stSel) setOrgStatus(o, stSel.value);
     const tier = $("#d-tier"); if (tier && !tier.disabled) set("Tier", o.tier, tier.value, (v) => { o.tier = v; });
-    set("Staff owner", o.staff_owner, g("#d-owner"), (v) => { o.staff_owner = v; }); set("Public contact", o.public_contact, g("#d-public"), (v) => { o.public_contact = v; });
+    set("Public contact", o.public_contact, g("#d-public"), (v) => { o.public_contact = v; });
     set("Primary contact", o.primary.name, g("#d-pname"), (v) => { o.primary.name = v; }); set("Primary email", o.primary.email, g("#d-pemail"), (v) => { o.primary.email = v; }); set("Primary phone", o.primary.phone, g("#d-pphone"), (v) => { o.primary.phone = v; });
     set("Staff notes", o.notes, g("#d-notes"), (v) => { o.notes = v; });
     ch.forEach(([l, a, b]) => hist("Organization", id, id, l, a.length > 40 ? a.slice(0, 40) + "…" : a, b.length > 40 ? b.slice(0, 40) + "…" : b));
@@ -510,7 +412,7 @@
   // ------------------------------------------------------------------ render + events
   function renderNav() {
     const q = pendingApps().length + pendingRes().length;
-    $("#st-nav").innerHTML = SECTIONS.map((s) => `<button type="button" data-go="${s.id}" ${s.id === st.sec ? 'aria-current="page"' : ""}>${s.label}${s.id === "queue" && q ? `<span class="nbadge">${q}</span>` : ""}${s.id === "quality" && qualityTotal() ? `<span class="nbadge soft">${qualityTotal()}</span>` : ""}</button>`).join("");
+    $("#st-nav").innerHTML = SECTIONS.map((s) => `<button type="button" data-go="${s.id}" ${s.id === st.sec ? 'aria-current="page"' : ""}>${s.label}${s.id === "queue" && q ? `<span class="nbadge">${q}</span>` : ""}</button>`).join("");
   }
   function render() {
     renderNav();
@@ -546,25 +448,20 @@
   }
   function onInput(e) {
     const id = e.target.id;
-    if (id === "f-oq") { st.oQ = e.target.value.trim(); relist(); } else if (id === "f-rq") { st.rQ = e.target.value.trim(); relist(); } else if (id === "f-hq") { st.hQ = e.target.value.trim(); relist(); }
+    if (id === "f-oq") { st.oQ = e.target.value.trim(); relist(); } else if (id === "f-rq") { st.rQ = e.target.value.trim(); relist(); }
   }
   function onChange(e) {
     const t = e.target, id = t.id;
-    if (id === "f-os") { st.oStatus = t.value; relist(); } else if (id === "f-osort") { st.oSort = t.value; relist(); }
+    if (id === "f-os") { st.oStatus = t.value; relist(); }
     else if (id === "f-rs") { st.rStatus = t.value; relist(); } else if (id === "f-rw") { st.rWhen = t.value; relist(); } else if (id === "f-rf") { st.rFlags = t.checked; relist(); }
-    else if (id === "f-rv") { st.renewView = t.value; relist(); }
-    else if (id === "f-ap") { st.period = t.value; renderNav(); relist(); } else if (id === "f-ac") { st.countPending = t.checked; relist(); }
+    else if (id === "f-ap") { st.period = t.value; relist(); } else if (id === "f-ac") { st.countPending = t.checked; relist(); }
     else if (id === "f-al") { const v = Math.max(1, Math.min(50, Number(t.value) || 10)); S.settings.limit = v; relist(); }
     else if (id === "f-rk") { st.reportKind = t.value; relist(); }
     else if (id === "f-rfrom" && t.value) { st.repFrom = offOfIso(t.value); relist(); } else if (id === "f-rto" && t.value) { st.repTo = offOfIso(t.value); relist(); }
-    else if (id === "f-he") { st.hEntity = t.value; relist(); }
-    else if (t.dataset.reqst) { const r = S.requests.find((x) => x.id === Number(t.dataset.reqst)); hist("Organization", r.oid, r.oid, "Resource request: " + r.type, r.status, t.value); r.status = t.value; toast("Status saved."); renderNav(); }
-    else if (t.dataset.fust) { const f = S.funding.find((x) => x.id === Number(t.dataset.fust)); hist("Organization", f.oid, f.oid, "Funding: " + f.program, f.status, t.value); f.status = t.value; f.awarded = t.value === "Approved" || t.value === "Completed" ? f.requested : 0; toast(t.value === "Approved" ? "Approved. The awarded amount is filled in for you." : "Status saved."); relist(); }
   }
   function onMain(e) {
     const id = e.target.id;
-    if (id === "o-export") { const { a } = orgRowsData(); download("EN-groups.csv", csvText(["Engagement Network ID", "Group", "Type", "Status", "Tier", "Renewal due", "District", "CAC", "Primary contact", "Email"], a.map((o) => [o.org_id || "", o.name, o.org_type, o.status, o.tier || "", o.status === "Registered" ? iso(o.renewal_due_off) : "", o.district, o.cac, o.primary.name, o.primary.email]))); toast(`Downloaded ${plural(a.length, "group")} (fictional contacts).`); }
-    else if (id === "r-parks") parksExport();
+    if (id === "r-parks") parksExport();
     else if (id === "rn-sweep") { const n = S.orgs.filter((o) => renewalState(o).k === "pastgrace"); n.forEach((o) => setOrgStatus(o, "Lapsed")); toast(n.length ? `${plural(n.length, "group")} past the grace period moved to Lapsed.` : "Nobody is past the grace period right now."); rerender(); }
     else if (id === "rp-csv") { download(`EN-report-${st.reportKind}.csv`, reportCsv()); toast("Report downloaded."); }
     else if (id === "rp-print") window.print();

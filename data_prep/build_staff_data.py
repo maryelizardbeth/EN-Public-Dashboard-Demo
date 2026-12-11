@@ -3,7 +3,7 @@ Builds staff-data.js for the STAFF TRACKER demo tab.
 
 Everything here is fictional. It extends the public demo's 64 groups and 52 upcoming meetings (data.js) into the fuller set
 a staff team would manage: applications waiting for review, lapsed and denied groups, past meetings, reservation requests
-with rule problems, renewals, resource requests, funding and a change history.
+with rule problems, renewals and a change history.
 
 All dates are stored as "days from today" (negative = in the past) so the demo is always current.
 Run (after build_demo_data.py):  python build_staff_data.py   -> ../staff-data.js
@@ -279,27 +279,6 @@ for o in [x for x in soon if 0 <= x["renewal_due_off"] <= 40][:3]:
     renewals.append({"oid": o["oid"], "submitted_off": -rng.randint(1, 5), "status": "Submitted", "testimonial_ok": rng.random() < 0.6,
                      "summary": "Used meeting space and equipment; partnered with two other groups on a neighborhood event."})
 
-# ------------------------------------------------------------------ resource requests and funding (intake still in Asana)
-req_types = ["Equipment Rental", "One-on-One Consultation", "Printed Materials and/or Mailers", "Staff Participation at Meeting",
-             "Priority Access to Participation Requests", "Zoom License (Tier 2 Only)"]
-requests = []
-for k in range(36):
-    org = rng.choice(registered)
-    t = rng.choice(req_types[:5]) if org["tier"] != "Tier 2" or rng.random() < 0.7 else req_types[5]
-    st = rng.choices(["Under Review", "Registered", "Completed", "Denied", "Cancelled"], weights=[5, 14, 12, 2, 3])[0]
-    sub = -rng.randint(1, 150)
-    requests.append({"id": 1000 + k, "oid": org["oid"], "type": t, "status": st, "submitted_off": sub, "needed_off": sub + rng.randint(15, 60),
-                     "quantity": rng.choice([25, 50, 100]) if "Printed" in t else None, "ref": f"ASANA-{rng.randint(2000, 2999)}"})
-funding = []
-for k in range(16):
-    org = rng.choice(registered)
-    grant = org["tier"] == "Tier 2" and rng.random() < 0.7
-    st = rng.choices(["Applied", "Approved", "Completed", "Denied"], weights=[3, 4, 7, 2])[0]
-    req_amt = 1000 if grant else rng.choice([120, 200, 250, 300])
-    funding.append({"id": 500 + k, "oid": org["oid"], "program": "Engagement Network Grant" if grant else "General Membership Fund",
-                    "fy": rng.choice(["FY2026", "FY2027"]), "applied_off": -rng.randint(5, 260), "requested": req_amt,
-                    "awarded": req_amt if st in ("Approved", "Completed") else 0, "status": st, "ref": f"ASANA-{rng.randint(3000, 3999)}"})
-
 # ------------------------------------------------------------------ history (change log)
 hist = []
 
@@ -332,7 +311,7 @@ hist.sort(key=lambda h: -h["off"])
 
 payload = {
     "built": TODAY.isoformat(), "note": "Fictional staff-tracker data (see build_staff_data.py).",
-    "orgs": orgs, "reservations": res, "renewals": renewals, "requests": requests, "funding": funding, "history": hist,
+    "orgs": orgs, "reservations": res, "renewals": renewals, "history": hist,
     "spaces": [{"id": f["properties"]["id"], "name": f["properties"]["name"], "district": f["properties"]["district"], "capacity": 99} for f in spaces],
     "cacs": [c["properties"]["name"] for c in cacs], "populations": B.POPULATIONS, "groups": [g for g, _t, _n in B.GROUPS],
     "settings": {"limit": 10, "grace_days": 30},
@@ -342,6 +321,6 @@ by_status = {}
 for o in orgs:
     by_status[o["status"]] = by_status.get(o["status"], 0) + 1
 print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB): {len(orgs)} groups {by_status}, {len(res)} reservations, "
-      f"{len(renewals)} renewals, {len(requests)} requests, {len(funding)} funding, {len(hist)} history entries")
+      f"{len(renewals)} renewals, {len(hist)} history entries")
 print("under review reservations:", sum(1 for r in res if r["status"] == "Under Review"), "| busy group approved this year:",
       len([r for r in res if r["oid"] == busy["oid"] and r["status"] == "Registered" and yr(r["start_off"]) == TODAY.year]))

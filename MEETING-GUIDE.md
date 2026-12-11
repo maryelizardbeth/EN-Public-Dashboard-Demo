@@ -56,8 +56,8 @@ Everything on this tab is fictional and edits reset on refresh. Suggested five-m
 2. **Review queue:** open a meeting request with red problems (short notice, over 99 people, center already booked) and show
    that the checks are automatic. Approve one that is clear: show the toast (ID, renewal date, email queued).
 3. **Groups:** search a group, open it: editable contact and notes, read-only system fields, allotment meter, history.
-4. **Allotment:** switch between calendar year, fiscal year and rolling 12 months: the numbers move. This is the question
-   still open for the team.
+4. **Meeting requests:** switch the allotment rule between calendar year, fiscal year and rolling 12 months: the checks move.
+   This is the question still open for the team.
 5. **Renewals:** due soon, overdue, grace period; approve a submitted renewal; "Run the lapse check".
 6. **Reports:** pick one, change the dates, download the CSV, print.
 
@@ -67,7 +67,7 @@ Questions for staff:
 3. Which fields should staff be able to edit, and which should only the system set?
 4. What does the allotment mean: calendar year, fiscal year or rolling? Do pending requests count?
 5. Which reports do you build by hand today? What numbers do leadership or council ask for?
-6. Should resource requests and funding stay in Asana, or live here beside the group record?
+6. Should resource requests and funding (still in Asana) live here beside the group record?
 7. Who besides the program team needs to see this, and who should be able to edit?
 
 ## Questions to ask (also in the "Demo notes and questions" button)

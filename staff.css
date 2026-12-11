@@ -29,6 +29,7 @@ body.v-s .layout { display: none; }
   font: inherit; font-size: .9rem; font-weight: 400; color: var(--body-text); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; background: var(--white); }
 .filters input[type=search] { min-width: 240px; }
 
+.flt-t { flex: 1 1 100%; font-size: .85rem; color: var(--navy); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px; }
 .kpi { background: var(--white); border: 1px solid var(--border); border-top: 4px solid var(--raleigh-green); border-radius: 6px; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer; display: flex; flex-direction: column; }
 .kpi.static { cursor: default; }
