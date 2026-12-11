@@ -482,10 +482,17 @@
   }
 
   // ------------------------------------------------------------------ switching between version A and version B
+  const SUBTITLE = $(".subtitle").textContent;
   function setVersion(v, quiet) {
     state.version = v;
-    document.body.classList.toggle("v-a", v === "a"); document.body.classList.toggle("v-b", v === "b");
-    $("#v-a").setAttribute("aria-pressed", String(v === "a")); $("#v-b").setAttribute("aria-pressed", String(v === "b"));
+    document.body.classList.toggle("v-a", v === "a"); document.body.classList.toggle("v-b", v === "b"); document.body.classList.toggle("v-s", v === "s");
+    $("#v-a").setAttribute("aria-pressed", String(v === "a")); $("#v-b").setAttribute("aria-pressed", String(v === "b")); $("#v-s").setAttribute("aria-pressed", String(v === "s"));
+    $(".subtitle").textContent = v === "s" ? "Staff tracker: maintain, monitor and report on groups and programs" : SUBTITLE;
+    if (v === "s") {                                   // staff tab: no map, own screens
+      if (!quiet) history.replaceState(null, "", "#staff");
+      window.ENStaff.show();
+      return;
+    }
     state.when = "all"; state.day = null; state.selOrg = state.selSpace = null;     // same search, but start the new version clean
     setDetailMode(false);
     if (!quiet) history.replaceState(null, "", v === "b" ? "#b" : "#a");
@@ -509,6 +516,7 @@
   $(".vb-dist").addEventListener("click", (e) => { const b = e.target.closest("button[data-r]"); if (b) { state.radius = Number(b.dataset.r); refresh(!!state.loc); } });
   $("#v-a").addEventListener("click", () => setVersion("a"));
   $("#v-b").addEventListener("click", () => setVersion("b"));
+  $("#v-s").addEventListener("click", () => setVersion("s"));
   $("#radius").addEventListener("input", (e) => {
     state.radius = Number(e.target.value); $("#radius-val").textContent = state.radius + " mi";
     if (state.loc) refresh(false);
@@ -550,7 +558,7 @@
 
   if (window.innerHeight < 820 || window.innerWidth <= 860) $("#legend").removeAttribute("open");   // keep the map clear on small screens
   if (window.innerHeight < 800 || window.innerWidth <= 860) $("#filters").removeAttribute("open");  // filters collapse on short screens
-  setVersion(location.hash === "#b" ? "b" : "a", true);   // lists and filters work even if the map cannot start
+  setVersion(location.hash === "#b" ? "b" : location.hash === "#staff" ? "s" : "a", true);   // lists and filters work even if the map cannot start
   window.__EN_DEMO_STATE = state;
   window.__EN_MAPSTATE = M;                        // handy when poking at the demo from the browser console
   window.__EN_API = { setLocation, showOrg, showSpace, closeDetail, setVersion };

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="https://js.arcgis.com/5.1/@arcgis/core/assets/esri/themes/light/main.css" />
   <script type="module" src="https://js.arcgis.com/5.1/"></script>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./staff.css" />
 </head>
 <body>
   <header class="app-header">
@@ -19,10 +20,23 @@
     <div class="vtoggle" role="group" aria-label="Compare two versions of this dashboard">
       <button type="button" id="v-a" aria-pressed="true"><b>Version A</b><span>Map &amp; search panel</span></button>
       <button type="button" id="v-b" aria-pressed="false"><b>Version B</b><span>This week's agenda</span></button>
+      <button type="button" id="v-s" aria-pressed="false"><b>Staff tracker</b><span>For program staff</span></button>
     </div>
     <button class="btn-ghost" id="notes-btn" type="button">Demo notes &amp; questions</button>
     <span class="demo-badge" title="Groups and meetings in this prototype are fictional">Demo &middot; sample data</span>
   </header>
+
+  <!-- ================= Staff tracker (third tab) ================= -->
+  <div id="staff-app">
+    <nav class="st-nav" aria-label="Staff tracker sections">
+      <div class="st-nav-inner" id="st-nav"></div>
+      <div class="st-side-foot">Signed in as <b>Staff (demo)</b><br>Everything here is made up.<br><button class="btn small secondary" id="st-reset" type="button">Reset demo data</button></div>
+    </nav>
+    <div class="st-main" id="st-main" tabindex="-1"></div>
+    <div class="st-scrim" id="st-scrim"></div>
+    <aside class="st-drawer" id="st-drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title" aria-hidden="true"><div id="st-drawer-body"></div></aside>
+    <div class="st-toast" id="st-toast" role="status" aria-live="polite"></div>
+  </div>
 
   <main class="layout">
     <!-- ================= Version B: search toolbar (hidden in version A) ================= -->
@@ -154,6 +168,14 @@
         <li><strong>Version B: this week's agenda.</strong> Leads with <em>what is happening</em>: a strip of the next 14 days (with how many meetings each day has), then an agenda grouped by day. Distance is a row of buttons, filters sit in a menu, and a <em>My area</em> tab shows your council district, your Citizen Advisory Council and the next meetings near you. On the map, locations with nothing on the chosen day turn grey.</li>
       </ul>
       <p><strong>Which would you start residents on? Which pieces would you borrow from the other?</strong> Things to look at: the day strip, the My area summary, buttons versus a slider for distance, and filters tucked away versus always showing.</p>
+      <h3>A third tab: the staff tracker</h3>
+      <p><strong>Staff tracker</strong> (in the header) is a demo of the tool program staff would use to keep the records, watch what needs attention and report out. It has nothing to do with what residents see. It is built from the same fictional groups, plus the staff-only information (applications, requests, renewals, history).</p>
+      <ul>
+        <li><strong>Review queue:</strong> new applications and meeting requests, with automatic rule checks (notice, attendance, allotment, center double-booking). Approve or deny and see the IDs, dates and emails the system would set.</li>
+        <li><strong>Groups, Meeting requests, Renewals, Allotment:</strong> look up and edit records, with system-set fields read-only. Try changing the allotment period to see who is affected.</li>
+        <li><strong>Programs &amp; funding, Reports, Data quality, History:</strong> everything in one place, with a CSV download, print and copy-summary on each report.</li>
+        <li>Changes you make last only until you refresh the page. <strong>What would you add, remove or do differently? What do you do every week that is missing?</strong></li>
+      </ul>
       <h3>What is real and what is made up</h3>
       <ul>
         <li><span class="real">Real:</span> the five council district boundaries, the 18 Citizen Advisory Council areas (name, location and meeting schedule), and the 20 community centers where meetings can be held.</li>
@@ -182,6 +204,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
   <script src="./data.js"></script>
+  <script src="./staff-data.js"></script>
+  <script src="./staff.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
