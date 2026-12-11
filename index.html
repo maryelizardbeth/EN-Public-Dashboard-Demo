@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Raleigh Engagement Network: Groups and Meetings Near You (Demo)</title>
+  <link rel="stylesheet" href="https://js.arcgis.com/5.1/@arcgis/core/assets/esri/themes/light/main.css" />
+  <script type="module" src="https://js.arcgis.com/5.1/"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <span class="logo">RALEIGH</span>
+    <div class="title-wrap">
+      <span class="title">Raleigh Engagement Network</span>
+      <span class="subtitle">Find community groups, meetings and your Citizen Advisory Council</span>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn-ghost" id="notes-btn" type="button">Demo notes &amp; questions</button>
+    <span class="demo-badge" title="Groups and meetings in this prototype are fictional">Demo &middot; sample data</span>
+  </header>
+
+  <main class="layout">
+    <aside class="panel" id="panel" aria-label="Search and results">
+      <section class="controls" aria-label="Search">
+        <h2>What's going on near you?</h2>
+        <label class="lbl" for="addr">Type an address or place</label>
+        <div class="search-row">
+          <input type="text" id="addr" placeholder="e.g. 222 W Hargett St" autocomplete="off" />
+          <button class="btn" id="addr-go" type="button">Search</button>
+        </div>
+        <ul class="suggest" id="suggest" aria-label="Address suggestions"></ul>
+        <p class="hint">Or click anywhere on the map. <button class="link" id="locate" type="button">Use my location</button></p>
+
+        <div id="near-opts" hidden>
+          <label class="lbl" for="radius">Search distance</label>
+          <div class="radius-row">
+            <input type="range" id="radius" min="0.25" max="5" step="0.25" value="1" aria-describedby="radius-val" />
+            <span class="radius-val" id="radius-val">1 mi</span>
+          </div>
+          <div class="where"><span>Searching near <strong id="where-label"></strong></span>
+            <button class="btn secondary small" id="clear-loc" type="button">Show all of Raleigh</button></div>
+        </div>
+
+        <details class="filters" id="filters" open>
+        <summary>Filters <span class="fcount" id="filter-count"></span></summary>
+        <label class="lbl" for="kw">Search by name or keyword</label>
+        <input type="text" id="kw" placeholder="e.g. garden, tutoring, youth" autocomplete="off" />
+        <div class="two-col">
+          <div>
+            <label class="lbl" for="serves">Who they serve</label>
+            <select id="serves"><option value="">Anyone</option></select>
+          </div>
+          <div>
+            <label class="lbl" for="when">Meetings</label>
+            <select id="when">
+              <option value="all">All upcoming</option>
+              <option value="7">Next 7 days</option>
+              <option value="30">Next 30 days</option>
+              <option value="90">Next 90 days</option>
+            </select>
+          </div>
+        </div>
+        <span class="lbl" id="type-lbl" style="margin-top:10px">Type of group (click to show or hide)</span>
+        <div class="chips" id="type-chips" role="group" aria-labelledby="type-lbl"></div>
+        </details>
+      </section>
+
+      <section class="summary" id="summary" aria-live="polite"></section>
+      <div class="tabs" role="tablist" aria-label="Results">
+        <button class="tab" role="tab" id="tab-groups" data-tab="groups" aria-selected="true">Groups<span class="n" id="n-groups">0</span></button>
+        <button class="tab" role="tab" id="tab-meetings" data-tab="meetings" aria-selected="false">Meetings<span class="n" id="n-meetings">0</span></button>
+        <button class="tab" role="tab" id="tab-areas" data-tab="areas" aria-selected="false" aria-label="Citizen Advisory Councils">CACs<span class="n" id="n-areas">0</span></button>
+      </div>
+      <div class="results" id="results" role="tabpanel" tabindex="-1"></div>
+      <div class="detail" id="detail" hidden></div>
+    </aside>
+
+    <section class="map-wrap" aria-label="Map">
+      <arcgis-map id="map" aria-label="Interactive map. The lists beside it contain the same information.">
+        <arcgis-zoom slot="top-left"></arcgis-zoom>
+      </arcgis-map>
+      <div class="maptip" id="maptip" hidden></div>
+      <div class="map-fail" id="map-fail" hidden>The map could not load here, but the lists and filters still work. If you opened this page as a file, open it with <strong>Start demo.cmd</strong> or from its web address instead.</div>
+      <details class="legend" id="legend" open>
+        <summary>Map key</summary>
+        <h4>Groups by type</h4>
+        <div class="chips" id="legend-chips"></div>
+        <hr />
+        <label><span class="sw sq"></span><input type="checkbox" id="lyr-spaces" checked /> Meeting locations</label>
+        <label><span class="sw cac"></span><input type="checkbox" id="lyr-cacs" checked /> Citizen Advisory Councils</label>
+        <label><span class="sw dist"></span><input type="checkbox" id="lyr-dist" checked /> Council districts</label>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="notes" aria-labelledby="notes-title">
+    <div class="dlg-head"><h2 id="notes-title">About this demo, and what we'd like your feedback on</h2>
+      <button class="btn-ghost" id="notes-close" type="button">Close</button></div>
+    <div class="dlg-body">
+      <h3>What is real and what is made up</h3>
+      <ul>
+        <li><span class="real">Real:</span> the five council district boundaries, the 18 Citizen Advisory Council areas (name, location and meeting schedule), and the 20 community centers where meetings can be held.</li>
+        <li><span class="fake">Made up:</span> every group (names, descriptions, contacts, locations) and every meeting. Meeting dates move with today's date so there are always upcoming ones. Nothing here is a real person or organization.</li>
+      </ul>
+      <h3>Things to try</h3>
+      <ol>
+        <li>Type an address (try <em>222 W Hargett St</em>) or click the map. Change the search distance with the slider.</li>
+        <li>Use <em>Show all of Raleigh</em>, then filter by <em>Who they serve</em> or by type of group.</li>
+        <li>Click a navy square (a meeting location) on the map: you see <em>every</em> upcoming meeting at that location, with no other filter applied.</li>
+        <li>Open a group to see its details and its upcoming meetings. Open the <em>CACs</em> tab to see which Citizen Advisory Council and council district an address falls in.</li>
+      </ol>
+      <h3>Questions for the group</h3>
+      <ol>
+        <li>Should people land on "near an address" or on "everything"? The search distance starts at 1 mile (half a mile finds few meetings because the community centers are spread out). Is that the right default, and the right range?</li>
+        <li>Is six group types the right level for the color key? Which types matter most to residents?</li>
+        <li>What should a group card show publicly? (Name, what they do, who they serve, how often they meet, one public contact.)</li>
+        <li>Groups appear where they chose to place their pin, even when it is only roughly right. Is that acceptable on a public map?</li>
+        <li>Should Citizen Advisory Councils appear as groups on the map too, or stay as areas with a meeting schedule?</li>
+        <li>What actions would help most: add to calendar, directions, contact the group, share this view?</li>
+        <li>What do residents who don't use a map need (a plain list, Spanish, large text, phone use)?</li>
+        <li>Anything missing: topics, accessibility information, childcare, language of the meeting?</li>
+      </ol>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
