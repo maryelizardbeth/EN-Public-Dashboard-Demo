@@ -25,6 +25,29 @@ and meetings are fictional; the districts, CAC areas and community center locati
 6. **A group.** Click a group name: what it does, who it serves, when it meets, public contact, its meetings.
 7. **On a phone.** Narrow the browser window (or open it on a phone): the map moves to the top.
 
+## Comparing the two versions (switch with **Version A / Version B** in the header)
+
+Your search, filters and map location carry over when you switch, so you can show the same results both ways.
+
+| | Version A: map and search panel | Version B: this week's agenda |
+|---|---|---|
+| Leads with | the map and a search panel | what is happening, by day |
+| Distance | slider (quarter mile to five miles) | one-click buttons: 1/4, 1/2, 1, 2, 5 miles |
+| Filters | always visible in the panel (collapses on short screens) | tucked in a Filters menu |
+| Results | tabs: Groups, Meetings, CACs | tabs: Agenda, Groups, My area |
+| Time | a "Meetings" drop-down (next 7, 30, 90 days) | a strip of the next 14 days with a count on each day; the map greys out places with nothing that day |
+| "Where am I?" | CACs tab lists every council area near the point | My area card: your council district, your CAC, next meetings near you, groups by type |
+
+Suggested script: set an address in A, switch to B and show the day strip (pick a day with several meetings and watch the map),
+then My area. Then ask the questions below.
+
+Questions to put to the group:
+1. Which would you start residents on? Is "what is happening this week" more useful than "what is near me"?
+2. Does the day strip help, or is a plain list enough?
+3. Is "My area" (your district and CAC at a glance) worth having? Where should it live?
+4. Buttons or a slider for distance? Filters always showing, or in a menu?
+5. Which pieces would you take from each to make one final version?
+
 ## Questions to ask (also in the "Demo notes and questions" button)
 
 1. Land on "near an address" or on "everything"? Is a one-mile default and a quarter-to-five-mile range right?

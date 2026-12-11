@@ -10,7 +10,18 @@ in `data.js`.
 **All groups and meetings are fictional.** The geography is real public City data: the five council districts, the 18
 Citizen Advisory Council (CAC) areas, and the 20 community centers where meetings can be held.
 
-## What it does
+## Two versions to compare
+
+Use **Version A / Version B** in the header to switch (or add `#b` to the web address to open Version B directly). Both use
+the same data, map and search state, so the search carries over.
+
+- **Version A, map and search panel:** an address box, distance slider, filters and Groups / Meetings / CACs tabs in one panel.
+- **Version B, this week's agenda:** leads with what is happening. A strip of the next 14 days (with a count on each day)
+  filters an agenda grouped by day; distance is one-click buttons; filters live in a menu; a *My area* tab shows your council
+  district, your Citizen Advisory Council, the next meetings near you and the groups around you. The map greys out meeting
+  locations with nothing on the chosen day.
+
+## What it does (shared by both)
 
 - Type an address or click the map: see the groups, upcoming meetings, CACs and council districts within a distance you
   choose (a quarter mile to five miles). The default is one mile.

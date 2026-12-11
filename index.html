@@ -16,11 +16,60 @@
       <span class="subtitle">Find community groups, meetings and your Citizen Advisory Council</span>
     </div>
     <span class="spacer"></span>
+    <div class="vtoggle" role="group" aria-label="Compare two versions of this dashboard">
+      <button type="button" id="v-a" aria-pressed="true"><b>Version A</b><span>Map &amp; search panel</span></button>
+      <button type="button" id="v-b" aria-pressed="false"><b>Version B</b><span>This week's agenda</span></button>
+    </div>
     <button class="btn-ghost" id="notes-btn" type="button">Demo notes &amp; questions</button>
     <span class="demo-badge" title="Groups and meetings in this prototype are fictional">Demo &middot; sample data</span>
   </header>
 
   <main class="layout">
+    <!-- ================= Version B: search toolbar (hidden in version A) ================= -->
+    <section class="vb-toolbar" id="vb-toolbar" aria-label="Search, version B">
+      <div class="vb-search">
+        <input type="text" id="b-addr" placeholder="Type an address or place" autocomplete="off" aria-label="Type an address or place" />
+        <button class="btn" id="b-addr-go" type="button">Search</button>
+        <button class="link" id="b-locate" type="button">Use my location</button>
+        <ul class="suggest" id="b-suggest" aria-label="Address suggestions"></ul>
+      </div>
+      <div class="vb-dist" role="group" aria-label="Search distance">
+        <span class="vb-lbl">Within</span>
+        <button type="button" data-r="0.25" aria-pressed="false">&frac14; mi</button>
+        <button type="button" data-r="0.5" aria-pressed="false">&frac12; mi</button>
+        <button type="button" data-r="1" aria-pressed="true">1 mi</button>
+        <button type="button" data-r="2" aria-pressed="false">2 mi</button>
+        <button type="button" data-r="5" aria-pressed="false">5 mi</button>
+      </div>
+      <details class="vb-filters" id="b-filters">
+        <summary>Filters <span class="fcount" id="b-filter-count"></span></summary>
+        <div class="vb-pop">
+          <label class="lbl" for="b-kw">Search by name or keyword</label>
+          <input type="text" id="b-kw" placeholder="e.g. garden, tutoring, youth" autocomplete="off" />
+          <label class="lbl" for="b-serves">Who they serve</label>
+          <select id="b-serves"><option value="">Anyone</option></select>
+          <span class="lbl" id="b-type-lbl" style="margin-top:10px">Type of group (click to show or hide)</span>
+          <div class="chips" id="b-type-chips" role="group" aria-labelledby="b-type-lbl"></div>
+        </div>
+      </details>
+      <button class="btn secondary" id="b-clear" type="button" hidden>Show all of Raleigh</button>
+    </section>
+
+    <!-- ================= Version B: agenda column (hidden in version A) ================= -->
+    <section class="vb-main" id="vb-main" aria-label="Agenda, version B">
+      <div id="vb-body">
+        <div class="vb-summary" id="vb-summary" aria-live="polite"></div>
+        <div class="daystrip" id="daystrip" role="group" aria-label="Pick a day"></div>
+        <div class="vb-tabs" role="tablist" aria-label="Results">
+          <button class="vb-tab" role="tab" data-btab="agenda" aria-selected="true">Agenda<span class="n" id="bn-agenda">0</span></button>
+          <button class="vb-tab" role="tab" data-btab="groups" aria-selected="false">Groups<span class="n" id="bn-groups">0</span></button>
+          <button class="vb-tab" role="tab" data-btab="area" aria-selected="false">My area</button>
+        </div>
+        <div class="results" id="vb-results" role="tabpanel" tabindex="-1"></div>
+      </div>
+      <div class="detail" id="vb-detail" hidden></div>
+    </section>
+
     <aside class="panel" id="panel" aria-label="Search and results">
       <section class="controls" aria-label="Search">
         <h2>What's going on near you?</h2>
@@ -98,6 +147,13 @@
     <div class="dlg-head"><h2 id="notes-title">About this demo, and what we'd like your feedback on</h2>
       <button class="btn-ghost" id="notes-close" type="button">Close</button></div>
     <div class="dlg-body">
+      <h3>Two versions to compare</h3>
+      <p>Use <strong>Version A / Version B</strong> in the header to switch. Your search, filters and map location carry over, so you can look at the same results both ways. They hold the same information; they differ in what they put first.</p>
+      <ul>
+        <li><strong>Version A: map and search panel.</strong> One panel on the left with the address box, a distance slider, filters and three tabs (Groups, Meetings, CACs). The map is the main event and the panel follows it.</li>
+        <li><strong>Version B: this week's agenda.</strong> Leads with <em>what is happening</em>: a strip of the next 14 days (with how many meetings each day has), then an agenda grouped by day. Distance is a row of buttons, filters sit in a menu, and a <em>My area</em> tab shows your council district, your Citizen Advisory Council and the next meetings near you. On the map, locations with nothing on the chosen day turn grey.</li>
+      </ul>
+      <p><strong>Which would you start residents on? Which pieces would you borrow from the other?</strong> Things to look at: the day strip, the My area summary, buttons versus a slider for distance, and filters tucked away versus always showing.</p>
       <h3>What is real and what is made up</h3>
       <ul>
         <li><span class="real">Real:</span> the five council district boundaries, the 18 Citizen Advisory Council areas (name, location and meeting schedule), and the 20 community centers where meetings can be held.</li>

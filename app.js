@@ -29,6 +29,9 @@
     groups: new Set(D.groups),
     tab: "groups",
     selOrg: null, selSpace: null,
+    version: "a",              // "a" = map + search panel, "b" = this week's agenda
+    day: null,                 // version B: selected day (days from today) or null for all days
+    bTab: "agenda",            // version B: agenda | groups | area
   };
 
   // ------------------------------------------------------------------ prepare data
@@ -59,10 +62,11 @@
     type: "simple-marker", style: "circle", size: big ? 17 : (on ? 11 : 6),
     color: rgba(COLORS[group] || "#777777", on ? 0.95 : 0.2), outline: { color: [255, 255, 255, on ? 1 : 0.3], width: big ? 2.5 : 1.5 },
   });
-  // meeting locations: a plain navy square (amber when selected); no counter
-  const spaceSymbol = (id, sel) => ({
-    type: "simple-marker", style: "square", size: sel ? 17 : 13,
-    color: sel ? [251, 174, 64, 1] : [1, 66, 106, 1], outline: { color: [255, 255, 255, 1], width: 2 },
+  // meeting locations: a plain navy square (amber when selected); no counter.
+  // Version B greys out locations that have no meetings in the current agenda (quiet = false).
+  const spaceSymbol = (id, sel, quiet) => ({
+    type: "simple-marker", style: "square", size: sel ? 17 : (quiet ? 9 : 13),
+    color: sel ? [251, 174, 64, 1] : (quiet ? [138, 143, 148, 0.8] : [1, 66, 106, 1]), outline: { color: [255, 255, 255, 1], width: quiet ? 1.5 : 2 },
   });
   const CAC_STYLE = { type: "simple-fill", color: [115, 171, 69, 0.07], outline: { color: [76, 140, 64, 0.9], width: 1.5, style: "dash" } };
   const CAC_HL = { type: "simple-fill", color: [115, 171, 69, 0.28], outline: { color: [13, 105, 55, 1], width: 2.5, style: "solid" } };
@@ -164,7 +168,11 @@
       if (fit) M.view.goTo(poly.extent.expand(1.25), { duration: 600 }).catch(() => {});
     }
   }
-  function paintSpaces() { if (M.ok) M.spaceG.forEach((g, id) => { g.symbol = spaceSymbol(id, state.selSpace === id); }); }
+  function paintSpaces() {
+    if (!M.ok) return;
+    const active = state.version === "b" && current && current.spaceActive;
+    M.spaceG.forEach((g, id) => { g.symbol = spaceSymbol(id, state.selSpace === id, active ? !active.has(id) : false); });
+  }
   function flyTo(lng, lat) { if (M.ok) M.view.goTo({ center: [lng, lat], zoom: Math.max(M.view.zoom, 14) }, { duration: 500 }).catch(() => {}); }
 
   // ------------------------------------------------------------------ filtering
@@ -205,7 +213,10 @@
       cacList = cacList.filter((c) => turf.booleanIntersects(buffer, c));
       distList = distList.filter((d) => turf.booleanIntersects(buffer, d));
     }
-    return { orgList, meetingList, cacList, distList, buffer };
+    // version B also narrows the agenda to one chosen day and greys out locations with nothing on that day
+    const bMeetings = state.day == null ? meetingList : meetingList.filter((m) => m.days_from_today === state.day);
+    const spaceActive = new Set(bMeetings.map((m) => m.space_id));
+    return { orgList, meetingList, cacList, distList, buffer, bMeetings, spaceActive };
   }
 
   // ------------------------------------------------------------------ rendering
@@ -223,6 +234,8 @@
     renderChips();
     renderSummary(current);
     renderResults(current);
+    renderB(current);
+    syncInputs();
   }
 
   function renderChips() {
@@ -233,6 +246,7 @@
       `<button type="button" class="chip" data-group="${esc(g)}" aria-pressed="${state.groups.has(g)}"><span class="dot" style="background:${COLORS[g]}"></span>${esc(g)} (${counts[g] || 0})</button>`).join("");
     $("#type-chips").innerHTML = html;
     $("#legend-chips").innerHTML = html;
+    $("#b-type-chips").innerHTML = html;
   }
 
   function renderSummary(c) {
@@ -290,14 +304,98 @@
     $("#results").innerHTML = html;
   }
 
-  // ------------------------------------------------------------------ detail views
-  // A detail view takes over the whole left panel; "Back to results" (or Esc) brings the search and results back.
-  function setDetailMode(on) {
-    $("#detail").hidden = !on;
-    ["#results", ".tabs", "#summary", ".controls"].forEach((s) => { $(s).hidden = on; });
-    $("#panel").scrollTop = 0;
+  // ------------------------------------------------------------------ version B: "this week's agenda"
+  const dateFor = (off) => { const d = new Date(today0); d.setDate(d.getDate() + off); return d; };
+  const dayName = (off) => (off === 0 ? "Today" : off === 1 ? "Tomorrow" : fmtDay.format(dateFor(off)));
+  function agendaItem(m, withDate) {
+    const sp = spaceById.get(m.space_id).properties, host = orgById.get(m.org_id).properties;
+    const d = m.start, hrs = m.hours === 1 ? "1 hr" : m.hours + " hrs";
+    return `<article class="ag-item">
+      <div class="ag-time"><strong>${fmtTime.format(m.start)}</strong><span>${hrs}</span></div>
+      <div class="ag-body">
+        <div class="ag-title">${esc(host.name)}: ${esc(m.title)}</div>
+        <div class="ag-meta">${withDate ? `<strong>${dayName(m.days_from_today)}, ${fmtMon.format(d)} ${d.getDate()}</strong> &middot; ` : ""}<button type="button" class="link" data-space="${sp.id}">${esc(sp.name)}</button> &middot; <button type="button" class="link" data-org="${host.id}">About this group</button></div>
+        <div class="ag-desc">${esc(m.description)}</div>
+      </div></article>`;
   }
-  function openDetail(html) { $("#detail").innerHTML = html; setDetailMode(true); }
+  function areaView(c) {
+    if (!state.loc) {
+      return `<div class="empty"><strong>See your own area</strong><br>Type an address or click the map to find your Citizen Advisory Council, your council district, the next meetings near you, and the groups around you.</div>`;
+    }
+    const pt = turf.point([state.loc.lng, state.loc.lat]);
+    const myCacs = D.cacs.features.filter((x) => turf.booleanPointInPolygon(pt, x));
+    const myDist = D.districts.features.find((x) => turf.booleanPointInPolygon(pt, x));
+    const others = c.cacList.filter((x) => !myCacs.includes(x)).map((x) => x.properties.name);
+    const byGroup = {};
+    c.orgList.forEach((o) => { byGroup[o.f.properties.group] = (byGroup[o.f.properties.group] || 0) + 1; });
+    let html = `<div class="area-hero">
+      <div><span class="k">Council district</span><strong>${myDist ? "District " + esc(myDist.properties.district) : "Outside the council districts"}</strong></div>
+      <div><span class="k">Citizen Advisory Council${myCacs.length === 1 ? "" : "s"}</span><strong>${myCacs.length ? myCacs.map((x) => esc(x.properties.name)).join(" &middot; ") : "None at this spot"}</strong></div></div>`;
+    html += myCacs.map(cacCard).join("");
+    if (others.length) html += `<p class="hint">Also within ${state.radius} mi: ${others.map(esc).join(", ")}.</p>`;
+    const next = c.meetingList.slice(0, 3);
+    html += `<div class="section-title">Next meetings near you</div>` +
+      (next.length ? next.map((m) => agendaItem(m, true)).join("") : `<div class="empty">No upcoming meetings in this area. Try a larger distance.</div>`);
+    html += `<div class="section-title">Groups within ${state.radius} mi (${c.orgList.length})</div><ul class="typecount">` +
+      (D.groups.filter((g) => byGroup[g]).map((g) => `<li><span class="dot" style="background:${COLORS[g]}"></span>${esc(g)}<b>${byGroup[g]}</b></li>`).join("") || "<li>None</li>") + "</ul>";
+    return html;
+  }
+  function renderB(c) {
+    if (state.version !== "b") return;
+    const n = c.bMeetings.length, where = state.loc ? `within ${state.radius} mi of ${esc(state.loc.label)}` : "across Raleigh";
+    const when = state.day == null ? "coming up" : (state.day === 0 ? "today" : state.day === 1 ? "tomorrow" : "on " + dayName(state.day) + ", " + fmtMon.format(dateFor(state.day)) + " " + dateFor(state.day).getDate());
+    $("#vb-summary").innerHTML = `<strong>${n}</strong> meeting${n === 1 ? "" : "s"} ${when} ${where} &middot; <strong>${c.orgList.length}</strong> group${c.orgList.length === 1 ? "" : "s"}`;
+    // day strip: the next 14 days with how many meetings each has under the current filters
+    let strip = `<button type="button" class="day${state.day == null ? " sel" : ""}" data-day="all" aria-pressed="${state.day == null}" aria-label="All days, ${c.meetingList.length} meetings"><span class="dw">All</span><span class="dd">days</span><span class="dn">${c.meetingList.length}</span></button>`;
+    for (let i = 0; i < 14; i++) {
+      const d = dateFor(i), k = c.meetingList.filter((m) => m.days_from_today === i).length;
+      strip += `<button type="button" class="day${state.day === i ? " sel" : ""}${k ? "" : " zero"}" data-day="${i}" aria-pressed="${state.day === i}" aria-label="${dayName(i)} ${fmtMon.format(d)} ${d.getDate()}, ${k} meetings"><span class="dw">${i === 0 ? "Today" : fmtDay.format(d)}</span><span class="dd">${d.getDate()}</span><span class="dn">${k}</span></button>`;
+    }
+    $("#daystrip").innerHTML = strip;
+    $("#bn-agenda").textContent = n; $("#bn-groups").textContent = c.orgList.length;
+    document.querySelectorAll(".vb-tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.btab === state.bTab)));
+    $("#daystrip").hidden = state.bTab !== "agenda";
+    let html = "";
+    if (state.bTab === "agenda") {
+      if (!n) html = `<div class="empty">${state.day == null ? "No upcoming meetings match." : "Nothing is scheduled for this day with these filters."} Try another day, a larger distance, or fewer filters.</div>`;
+      let last = null;
+      c.bMeetings.forEach((m) => {
+        if (m.days_from_today !== last) {
+          last = m.days_from_today; const d = dateFor(last);
+          const full = `${fmtDay.format(d)}, ${fmtMon.format(d)} ${d.getDate()}`;
+          html += last <= 1 ? `<h3 class="ag-day">${last === 0 ? "Today" : "Tomorrow"}<span>${full}</span></h3>` : `<h3 class="ag-day">${full}</h3>`;
+        }
+        html += agendaItem(m, false);
+      });
+    } else if (state.bTab === "groups") {
+      html = c.orgList.length ? c.orgList.map(orgCard).join("") : `<div class="empty">No groups match. Try a bigger distance or fewer filters.</div>`;
+    } else {
+      html = areaView(c);
+    }
+    $("#vb-results").innerHTML = html;
+  }
+  // keep the controls of both versions showing the same values, so switching versions keeps your search
+  function syncInputs() {
+    const set = (sel, val) => { const el = $(sel); if (el && el !== document.activeElement && el.value !== String(val)) el.value = val; };
+    set("#kw", state.q); set("#b-kw", state.q); set("#serves", state.serves); set("#b-serves", state.serves); set("#when", state.when);
+    set("#radius", state.radius); $("#radius-val").textContent = state.radius + " mi";
+    document.querySelectorAll(".vb-dist button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.r) === state.radius)));
+    const active = (state.q ? 1 : 0) + (state.serves ? 1 : 0) + (state.groups.size < D.groups.length ? 1 : 0);
+    $("#b-filter-count").textContent = active ? active + " active" : "";
+    $("#b-clear").hidden = !state.loc;
+  }
+
+  // ------------------------------------------------------------------ detail views
+  // A detail view takes over the whole results area; "Back to results" (or Esc) brings the search and results back.
+  const detailOpen = () => !$("#detail").hidden || !$("#vb-detail").hidden;
+  function setDetailMode(on) {
+    const b = state.version === "b";
+    $("#detail").hidden = !(on && !b); $("#vb-detail").hidden = !(on && b);
+    ["#results", "#panel .tabs", "#summary", ".controls"].forEach((s) => { $(s).hidden = on && !b; });
+    $("#vb-body").hidden = on && b;
+    $("#panel").scrollTop = 0; $("#vb-main").scrollTop = 0;
+  }
+  function openDetail(html) { $(state.version === "b" ? "#vb-detail" : "#detail").innerHTML = html; setDetailMode(true); }
   function closeDetail() {
     state.selOrg = state.selSpace = null;
     setDetailMode(false);
@@ -337,14 +435,14 @@
   // ------------------------------------------------------------------ location and search
   function setLocation(lat, lng, label) {
     state.loc = { lat, lng, label };
-    if (!$("#detail").hidden) setDetailMode(false);
+    if (detailOpen()) setDetailMode(false);
     state.selOrg = state.selSpace = null;
     $("#where-label").textContent = label;
-    $("#suggest").innerHTML = "";
+    $("#suggest").innerHTML = ""; $("#b-suggest").innerHTML = "";
     refresh(true);
   }
   function clearLocation() {
-    state.loc = null; $("#addr").value = "";
+    state.loc = null; $("#addr").value = ""; $("#b-addr").value = "";
     refresh(false);
     if (M.ok) M.view.goTo(M.distExtent.expand(1.05), { duration: 500 }).catch(() => {});
   }
@@ -355,37 +453,62 @@
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
-  async function doSearch() {
-    const q = $("#addr").value.trim(); if (!q) return;
-    const box = $("#suggest"); box.innerHTML = '<li style="padding:7px 10px">Searching...</li>';
+  // both versions have their own address box and suggestion list; they share this logic
+  async function doSearch(input, box) {
+    const q = input.value.trim(); if (!q) return;
+    box.innerHTML = '<li style="padding:7px 10px">Searching...</li>';
     try {
       const res = await geocode(q);
       if (!res.length) { box.innerHTML = '<li style="padding:7px 10px">No match found. Try adding a street number, or click the map instead.</li>'; return; }
       box.innerHTML = res.map((r, i) => `<li><button type="button" data-i="${i}">${esc(r.display_name.replace(/, United States$/, ""))}</button></li>`).join("");
       box._res = res;
-      if (res.length === 1) pickSuggestion(0);
+      if (res.length === 1) pickSuggestion(box, 0);
     } catch (e) {
       box.innerHTML = '<li style="padding:7px 10px">Address search is not available right now. You can still click the map.</li>';
     }
   }
-  function pickSuggestion(i) {
-    const r = $("#suggest")._res[i];
+  function pickSuggestion(box, i) {
+    const r = box._res[i];
     const a = r.address || {};
     const label = (a.house_number && a.road) ? `${a.house_number} ${a.road}` : (r.name || r.display_name.split(",")[0]).trim();
-    $("#addr").value = label;
+    $("#addr").value = label; $("#b-addr").value = label;
     setLocation(parseFloat(r.lat), parseFloat(r.lon), label);
+  }
+  function useMyLocation(box) {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => setLocation(pos.coords.latitude, pos.coords.longitude, "your location"), () => {
+      box.innerHTML = '<li style="padding:7px 10px">Could not get your location. Type an address or click the map.</li>';
+    });
+  }
+
+  // ------------------------------------------------------------------ switching between version A and version B
+  function setVersion(v, quiet) {
+    state.version = v;
+    document.body.classList.toggle("v-a", v === "a"); document.body.classList.toggle("v-b", v === "b");
+    $("#v-a").setAttribute("aria-pressed", String(v === "a")); $("#v-b").setAttribute("aria-pressed", String(v === "b"));
+    state.when = "all"; state.day = null; state.selOrg = state.selSpace = null;     // same search, but start the new version clean
+    setDetailMode(false);
+    if (!quiet) history.replaceState(null, "", v === "b" ? "#b" : "#a");
+    refresh(false);
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 150);          // let the map settle into its new place
   }
 
   // ------------------------------------------------------------------ events
-  $("#addr-go").addEventListener("click", doSearch);
-  $("#addr").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
-  $("#suggest").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) pickSuggestion(Number(b.dataset.i)); });
-  $("#locate").addEventListener("click", () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => setLocation(pos.coords.latitude, pos.coords.longitude, "your location"), () => {
-      $("#suggest").innerHTML = '<li style="padding:7px 10px">Could not get your location. Type an address or click the map.</li>';
-    });
-  });
+  $("#addr-go").addEventListener("click", () => doSearch($("#addr"), $("#suggest")));
+  $("#addr").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch($("#addr"), $("#suggest")); });
+  $("#suggest").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) pickSuggestion($("#suggest"), Number(b.dataset.i)); });
+  $("#locate").addEventListener("click", () => useMyLocation($("#suggest")));
+  // version B controls
+  $("#b-addr-go").addEventListener("click", () => doSearch($("#b-addr"), $("#b-suggest")));
+  $("#b-addr").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch($("#b-addr"), $("#b-suggest")); });
+  $("#b-suggest").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) pickSuggestion($("#b-suggest"), Number(b.dataset.i)); });
+  $("#b-locate").addEventListener("click", () => useMyLocation($("#b-suggest")));
+  $("#b-clear").addEventListener("click", clearLocation);
+  $("#b-kw").addEventListener("input", (e) => { state.q = e.target.value.trim(); refresh(false); });
+  $("#b-serves").addEventListener("change", (e) => { state.serves = e.target.value; refresh(false); });
+  $(".vb-dist").addEventListener("click", (e) => { const b = e.target.closest("button[data-r]"); if (b) { state.radius = Number(b.dataset.r); refresh(!!state.loc); } });
+  $("#v-a").addEventListener("click", () => setVersion("a"));
+  $("#v-b").addEventListener("click", () => setVersion("b"));
   $("#radius").addEventListener("input", (e) => {
     state.radius = Number(e.target.value); $("#radius-val").textContent = state.radius + " mi";
     if (state.loc) refresh(false);
@@ -395,11 +518,15 @@
   $("#kw").addEventListener("input", (e) => { state.q = e.target.value.trim(); refresh(false); });
   $("#when").addEventListener("change", (e) => { state.when = e.target.value; refresh(false); });
   $("#serves").addEventListener("change", (e) => { state.serves = e.target.value; refresh(false); });
-  D.populations.forEach((p) => { $("#serves").insertAdjacentHTML("beforeend", `<option>${esc(p)}</option>`); });
+  D.populations.forEach((p) => { ["#serves", "#b-serves"].forEach((s) => $(s).insertAdjacentHTML("beforeend", `<option>${esc(p)}</option>`)); });
   document.addEventListener("click", (e) => {
     const chip = e.target.closest("button[data-group]");
     if (chip) { const g = chip.dataset.group; state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); refresh(false); return; }
-    const t = e.target.closest(".tab"); if (t) { state.tab = t.dataset.tab; document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === t))); renderResults(current); return; }
+    const dayBtn = e.target.closest("button[data-day]");
+    if (dayBtn) { state.day = dayBtn.dataset.day === "all" ? null : Number(dayBtn.dataset.day); refresh(false); return; }
+    const bt = e.target.closest("button[data-btab]");
+    if (bt) { state.bTab = bt.dataset.btab; renderB(current); return; }
+    const t = e.target.closest("#panel .tab"); if (t) { state.tab = t.dataset.tab; document.querySelectorAll("#panel .tab").forEach((x) => x.setAttribute("aria-selected", String(x === t))); renderResults(current); return; }
     const o = e.target.closest("button[data-org]"); if (o) { showOrg(Number(o.dataset.org), true); return; }
     const s = e.target.closest("button[data-space]"); if (s) { showSpace(Number(s.dataset.space), true); return; }
     const c = e.target.closest("button[data-cac]");
@@ -414,7 +541,7 @@
     const c = e.target.closest("[data-hl-org]"); if (!c || !M.ok) return;
     const g = M.orgG.get(Number(c.dataset.hlOrg)); if (g) { g.symbol = orgSymbol(g.attributes.group, true, false); c.classList.remove("hl"); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#detail").hidden) closeDetail(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && detailOpen()) closeDetail(); });
   const toggle = (sel, name) => $(sel).addEventListener("change", (e) => { if (M.ok) M.layers[name].visible = e.target.checked; });
   toggle("#lyr-dist", "dist"); toggle("#lyr-cacs", "cac"); toggle("#lyr-spaces", "space");
   const dlg = $("#notes");
@@ -423,10 +550,10 @@
 
   if (window.innerHeight < 820 || window.innerWidth <= 860) $("#legend").removeAttribute("open");   // keep the map clear on small screens
   if (window.innerHeight < 800 || window.innerWidth <= 860) $("#filters").removeAttribute("open");  // filters collapse on short screens
-  refresh(false);                                  // lists and filters work even if the map cannot start
+  setVersion(location.hash === "#b" ? "b" : "a", true);   // lists and filters work even if the map cannot start
   window.__EN_DEMO_STATE = state;
   window.__EN_MAPSTATE = M;                        // handy when poking at the demo from the browser console
-  window.__EN_API = { setLocation, showOrg, showSpace, closeDetail };
+  window.__EN_API = { setLocation, showOrg, showSpace, closeDetail, setVersion };
   initMap().then(() => refresh(false)).catch((err) => {
     console.error("The map could not start; the lists and filters still work.", err);
     $("#map-fail").hidden = false;
